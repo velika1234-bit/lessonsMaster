@@ -1,9 +1,11 @@
-import { Download, Edit2, Layout, Play, Trash2 } from 'lucide-react';
+import { Download, Edit2, Layout, Play, Trash2, Share2, BookOpen } from 'lucide-react';
 import { Button } from '../ui/Button';
 
 interface PresentationItem {
   id: string;
   title?: string;
+  is_shared?: number;
+  copied_from_author?: string | null;
 }
 
 interface PresentationsListProps {
@@ -12,6 +14,7 @@ interface PresentationsListProps {
   onHost: (id: string) => void;
   onExport: (presentation: PresentationItem) => void;
   onDelete: (id: string) => void;
+  onToggleShare: (id: string, isShared: boolean) => void;
 }
 
 export const PresentationsList = ({
@@ -19,7 +22,8 @@ export const PresentationsList = ({
   onEdit,
   onHost,
   onExport,
-  onDelete
+  onDelete,
+  onToggleShare
 }: PresentationsListProps) => {
   if (presentations.length === 0) {
     return (
@@ -40,7 +44,10 @@ export const PresentationsList = ({
             <div className="p-2.5 bg-indigo-50 rounded-xl text-indigo-600 shrink-0" aria-hidden="true">
               <Layout className="w-5 h-5" />
             </div>
-            <h3 className="text-base font-black text-gray-900 truncate">{presentation.title || 'Без заглавие'}</h3>
+            <div className="min-w-0">
+              <h3 className="text-base font-black text-gray-900 truncate">{presentation.title || 'Без заглавие'}</h3>
+              {presentation.copied_from_author && <p className="mt-0.5 text-xs text-gray-500">Копие от {presentation.copied_from_author}</p>}
+            </div>
           </div>
           <div className="flex items-center gap-1 shrink-0 sm:gap-2">
             <Button variant="secondary" className="h-10 w-10 !px-0 !py-0 sm:w-auto sm:!px-4 sm:!py-2" onClick={() => onEdit(presentation.id)} title="Редактиране" aria-label={`Редактирай ${presentation.title || 'презентация'}`}>
@@ -51,6 +58,9 @@ export const PresentationsList = ({
             </Button>
             <Button variant="secondary" className="h-10 w-10 !px-0 !py-0" onClick={() => onExport(presentation)} title="Изтегляне на файл" aria-label={`Експортирай ${presentation.title || 'презентация'}`}>
               <Download className="w-4 h-4 text-indigo-600" />
+            </Button>
+            <Button variant={presentation.is_shared ? 'primary' : 'secondary'} className="h-10 w-10 !px-0 !py-0" onClick={() => onToggleShare(presentation.id, !!presentation.is_shared)} title={presentation.is_shared ? 'Премахни от библиотеката' : 'Сподели в библиотеката'} aria-label={presentation.is_shared ? 'Премахни урока от библиотеката' : 'Сподели урока в библиотеката'}>
+              {presentation.is_shared ? <BookOpen className="w-4 h-4" /> : <Share2 className="w-4 h-4 text-indigo-600" />}
             </Button>
             <Button variant="danger" className="h-10 w-10 px-0" onClick={() => onDelete(presentation.id)} title="Изтриване" aria-label={`Изтрий ${presentation.title || 'презентация'}`}>
               <Trash2 className="w-4 h-4 text-rose-600" />
