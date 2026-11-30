@@ -4297,6 +4297,7 @@ const StudentView = () => {
   };
 
   const [labelPositions, setLabelPositions] = useState<Record<string, { x: number, y: number }>>({});
+  const [selectedLabelId, setSelectedLabelId] = useState<string | null>(null);
   const [shuffledRightItems, setShuffledRightItems] = useState<any[]>([]);
 
   const saveWhiteboardSnapshot = (canvas: HTMLCanvasElement) => {
@@ -4340,6 +4341,7 @@ const StudentView = () => {
     }
     if (currentSlide?.type === 'labeling') {
       setLabelPositions({});
+      setSelectedLabelId(null);
     }
     if (currentSlide?.type === 'matching' && currentSlide.content.pairs) {
       const items = currentSlide.content.pairs.map((p: any) => ({ id: p.id, text: p.right }));
@@ -5159,36 +5161,51 @@ const StudentView = () => {
           </div>
 ) : currentSlide.type === 'labeling' ? (
           <div className="flex-1 flex flex-col gap-6">
-            <p className="text-center text-gray-500 font-medium">Поставете етикетите в правилните зони (има магнитно напасване при близост)</p>
+            <p className="text-center text-gray-500 font-medium">
+              Изберете етикет, после докоснете желаното място върху изображението или го провлачете. Близките зони се напасват автоматично.
+            </p>
             
             {/* Label Tray */}
             {!submitted && (
               <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-wrap gap-3 justify-center">
-                {currentSlide.content.labels?.filter((l: any) => !labelPositions[l.id]).map((label: any) => (
-                  <div 
+                {currentSlide.content.labels?.filter((label: any) => !labelPositions[label.id]).map((label: any) => (
+                  <button
+                    type="button"
                     key={`tray-${label.id}`}
-                    className="bg-indigo-50 px-4 py-2 rounded-lg border border-indigo-100 font-bold text-indigo-600 cursor-pointer hover:bg-indigo-100 transition-colors"
-                    onClick={() => {
-                      const zones = currentSlide.content.labels || [];
-                      const occupied = new Set(Object.keys(labelPositions));
-                      const firstFreeZone = zones.find((z: any) => !occupied.has(z.id));
-                      const x = firstFreeZone?.x ?? 50;
-                      const y = firstFreeZone?.y ?? 50;
-                      setLabelPositions(prev => ({ ...prev, [label.id]: { x, y } }));
-                    }}
+                    aria-pressed={selectedLabelId === label.id}
+                    className={`min-h-12 touch-manipulation px-4 py-3 rounded-xl border-2 font-bold text-indigo-700 transition-colors ${selectedLabelId === label.id ? 'bg-indigo-100 border-indigo-500 ring-2 ring-indigo-200' : 'bg-indigo-50 border-indigo-100 hover:bg-indigo-100'}`}
+                    onClick={() => setSelectedLabelId(label.id)}
                   >
                     {label.text}
-                  </div>
+                  </button>
                 ))}
-                {currentSlide.content.labels?.every((l: any) => labelPositions[l.id]) && (
-                  <p className="text-xs text-gray-400 italic">Всички етикети са на терена. Можете да ги местите.</p>
+                {currentSlide.content.labels?.every((label: any) => labelPositions[label.id]) && (
+                  <p className="text-xs text-gray-500 italic">Всички етикети са върху изображението. Докоснете етикет, за да го преместите.</p>
                 )}
               </div>
             )}
 
             <div 
               id="student-label-container"
-              className="relative flex-1 bg-gray-100 rounded-3xl overflow-hidden border-2 border-gray-200 min-h-[400px]"
+              className={`relative flex-1 bg-gray-100 rounded-3xl overflow-hidden border-2 min-h-[400px] touch-manipulation ${selectedLabelId ? 'border-indigo-500 cursor-crosshair' : 'border-gray-200'}`}
+              onClick={(event) => {
+                if (submitted || !selectedLabelId) return;
+                const rect = event.currentTarget.getBoundingClientRect();
+                const rawX = Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100));
+                const rawY = Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100));
+                const snap = (value: number, step = 2) => Math.round(value / step) * step;
+                const zones = currentSlide.content.labels || [];
+                const nearestZone = zones.reduce((best: any, zone: any) => {
+                  const dist = Math.hypot(rawX - zone.x, rawY - zone.y);
+                  if (!best || dist < best.dist) return { zone, dist };
+                  return best;
+                }, null);
+                const shouldMagnet = nearestZone && nearestZone.dist <= 14;
+                const x = shouldMagnet ? nearestZone.zone.x : snap(rawX);
+                const y = shouldMagnet ? nearestZone.zone.y : snap(rawY);
+                setLabelPositions(prev => ({ ...prev, [selectedLabelId]: { x, y } }));
+                setSelectedLabelId(null);
+              }}
             >
               {currentSlide.content.imageUrl && (
                 <img src={currentSlide.content.imageUrl} className="absolute inset-0 w-full h-full object-cover opacity-60" alt="BG" />
@@ -5223,6 +5240,8 @@ const StudentView = () => {
                       key={label.id}
                       drag={!submitted}
                       dragMomentum={false}
+                      onTap={() => setSelectedLabelId(label.id)}
+                      onClick={(event) => event.stopPropagation()}
                       onDragEnd={(_, info) => {
                         const container = document.getElementById('student-label-container');
                         if (container) {
@@ -5241,9 +5260,11 @@ const StudentView = () => {
                           const x = shouldMagnet ? nearestZone.zone.x : snap(rawX);
                           const y = shouldMagnet ? nearestZone.zone.y : snap(rawY);
                           setLabelPositions(prev => ({ ...prev, [label.id]: { x, y } }));
+                          setSelectedLabelId(null);
                         }
                       }}
-                      className="absolute cursor-grab active:cursor-grabbing bg-white px-4 py-2 rounded-lg shadow-xl border-2 border-indigo-500 font-bold text-indigo-600 z-10 min-w-[100px] text-center"
+                      whileDrag={{ scale: 1.05 }}
+                      className={`absolute cursor-grab active:cursor-grabbing touch-none select-none bg-white px-4 py-3 rounded-xl shadow-xl border-2 font-bold text-indigo-700 z-10 min-h-12 min-w-[112px] text-center ${selectedLabelId === label.id ? 'border-amber-400 ring-4 ring-amber-200' : 'border-indigo-500'}`}
                       style={{ 
                         left: `${pos.x}%`, 
                         top: `${pos.y}%`,
