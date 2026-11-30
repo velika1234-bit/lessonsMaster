@@ -816,7 +816,7 @@ const ReportDetail = ({ user }: { user: User }) => {
               </div>
               <div className="text-xs text-gray-500">Отговорили: {slide.responsesCount}/{reportAnalytics?.totalStudents || 0} • Верни: {slide.correctCount} • Опити: {slide.attemptsCount}</div>
               {slide.mostCommonWrongAnswer && <div className="mt-1 text-xs text-amber-700">Чест грешен отговор: {slide.mostCommonWrongAnswer}</div>}
-              {slide.improvedCount > 0 && <div className="mt-1 text-xs text-emerald-700">Подобрили резултата след повторен опит: {slide.improvedCount}</div>
+              {slide.improvedCount > 0 && <div className="mt-1 text-xs text-emerald-700">Подобрили резултата след повторен опит: {slide.improvedCount}</div>}
             </div>
           ))}
         </div>
