@@ -145,6 +145,21 @@ try {
   db.prepare("ALTER TABLE reports ADD COLUMN privacy_mode INTEGER DEFAULT 0").run();
 } catch (e) {}
 
+for (const [column, definition] of [
+  ["is_shared", "INTEGER DEFAULT 0"],
+  ["shared_at", "DATETIME"],
+  ["library_subject", "TEXT"],
+  ["library_grade", "TEXT"],
+  ["library_description", "TEXT"],
+  ["copied_from_author", "TEXT"]
+]) {
+  try {
+    db.prepare(`ALTER TABLE presentations ADD COLUMN ${column} ${definition}`).run();
+  } catch (e) {
+    // Column already exists.
+  }
+}
+
 // Cleanup old reports (older than 7 days)
 const cleanupOldReports = () => {
   try {
@@ -584,6 +599,88 @@ app.delete("/api/presentations/:id", authenticateToken, (req, res) => {
   const teacherId = (req as any).userId;
   db.prepare("DELETE FROM presentations WHERE id = ? AND teacher_id = ?").run(req.params.id, teacherId);
   res.json({ success: true });
+});
+
+
+app.patch("/api/presentations/:id/share", authenticateToken, (req, res) => {
+  const teacherId = (req as any).userId;
+  const { isShared, subject, grade, description } = req.body || {};
+  if (typeof isShared !== "boolean") {
+    return res.status(400).json({ error: "isShared must be a boolean" });
+  }
+
+  const cleanField = (value: unknown, limit: number) =>
+    typeof value === "string" ? value.trim().slice(0, limit) : "";
+  const result = db.prepare(`
+    UPDATE presentations
+    SET is_shared = ?,
+        shared_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END,
+        library_subject = ?,
+        library_grade = ?,
+        library_description = ?
+    WHERE id = ? AND teacher_id = ?
+  `).run(
+    isShared ? 1 : 0,
+    isShared ? 1 : 0,
+    cleanField(subject, 80),
+    cleanField(grade, 40),
+    cleanField(description, 500),
+    req.params.id,
+    teacherId
+  );
+  if (result.changes === 0) return res.status(404).json({ error: "Presentation not found" });
+  res.json({ success: true, isShared });
+});
+
+app.get("/api/library", authenticateToken, (req, res) => {
+  const search = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+  const pattern = `%${search}%`;
+  const rows = db.prepare(`
+    SELECT p.id, p.title, p.theme, p.library_subject, p.library_grade, p.library_description,
+           p.shared_at, u.name AS author_name,
+           (SELECT COUNT(*) FROM slides s WHERE s.presentation_id = p.id) AS slide_count
+    FROM presentations p
+    LEFT JOIN users u ON u.id = p.teacher_id
+    WHERE p.is_shared = 1
+      AND (? = '' OR p.title LIKE ? OR p.library_subject LIKE ? OR p.library_grade LIKE ?
+           OR p.library_description LIKE ? OR u.name LIKE ?)
+    ORDER BY COALESCE(p.shared_at, p.created_at) DESC
+    LIMIT 100
+  `).all(search, pattern, pattern, pattern, pattern, pattern);
+  res.json(rows);
+});
+
+app.post("/api/library/:id/copy", authenticateToken, async (req, res) => {
+  const teacherId = (req as any).userId;
+  await ensureTeacher(teacherId);
+  const source = db.prepare(`
+    SELECT p.*, u.name AS original_author
+    FROM presentations p
+    LEFT JOIN users u ON u.id = p.teacher_id
+    WHERE p.id = ? AND p.is_shared = 1
+  `).get(req.params.id) as any;
+  if (!source) return res.status(404).json({ error: "Shared lesson not found" });
+
+  const slides = db.prepare('SELECT * FROM slides WHERE presentation_id = ? ORDER BY "order" ASC').all(source.id) as any[];
+  const copyId = nanoid(10);
+  try {
+    const copyLesson = db.transaction(() => {
+      db.prepare(`
+        INSERT INTO presentations (id, teacher_id, title, theme, globalBackgroundImage, copied_from_author)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(copyId, teacherId, source.title, source.theme || "light", source.globalBackgroundImage || null, source.original_author || "Учител");
+
+      const insertSlide = db.prepare('INSERT INTO slides (id, presentation_id, type, content, points, "order") VALUES (?, ?, ?, ?, ?, ?)');
+      slides.forEach((slide, index) => {
+        insertSlide.run(nanoid(10), copyId, slide.type, slide.content, slide.points || 0, index);
+      });
+    });
+    copyLesson();
+    res.status(201).json({ id: copyId, title: source.title });
+  } catch (error) {
+    console.error("Failed to copy shared lesson:", error);
+    res.status(500).json({ error: "Failed to copy shared lesson" });
+  }
 });
 
 app.get("/api/reports", authenticateToken, async (req, res) => {
