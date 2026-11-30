@@ -5279,7 +5279,7 @@ const StudentView = () => {
               }}
             >
               {currentSlide.content.imageUrl && (
-                <img src={currentSlide.content.imageUrl} className="absolute inset-0 w-full h-full object-contain opacity-60" alt="BG" />
+                <img src={currentSlide.content.imageUrl} className="absolute inset-0 w-full h-full object-cover opacity-60" alt="BG" />
               )}
               
               {/* Drop Zones */}
