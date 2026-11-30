@@ -2446,6 +2446,7 @@ const HostView = ({ user }: { user: User }) => {
   const latestPresentationRef = useRef<Presentation | null>(null);
   const latestTeacherIdRef = useRef(user.id);
   const latestPrivacyModeRef = useRef(false);
+  const latestPinRef = useRef<string | null>(null);
 
   useEffect(() => {
     latestPresentationRef.current = presentationData;
