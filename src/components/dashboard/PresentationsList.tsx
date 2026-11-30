@@ -43,13 +43,13 @@ export const PresentationsList = ({
             <h3 className="text-base font-black text-gray-900 truncate">{presentation.title || 'Без заглавие'}</h3>
           </div>
           <div className="flex items-center gap-1 shrink-0 sm:gap-2">
-            <Button variant="secondary" className="h-10 w-10 px-0 sm:w-auto sm:px-4" onClick={() => onEdit(presentation.id)} title="Редактиране" aria-label={`Редактирай ${presentation.title || 'презентация'}`}>
+            <Button variant="secondary" className="h-10 w-10 !px-0 !py-0 sm:w-auto sm:!px-4 sm:!py-2" onClick={() => onEdit(presentation.id)} title="Редактиране" aria-label={`Редактирай ${presentation.title || 'презентация'}`}>
               <Edit2 className="w-4 h-4 text-indigo-600" /><span className="hidden sm:inline">Редактирай</span>
             </Button>
             <Button variant="primary" className="h-10 w-10 px-0 sm:w-auto sm:px-4" onClick={() => onHost(presentation.id)} title="Стартиране на урок" aria-label={`Стартирай ${presentation.title || 'презентация'}`}>
               <Play className="w-4 h-4 text-white fill-current" /><span className="hidden sm:inline">Пусни</span>
             </Button>
-            <Button variant="secondary" className="h-10 w-10 px-0" onClick={() => onExport(presentation)} title="Изтегляне на файл" aria-label={`Експортирай ${presentation.title || 'презентация'}`}>
+            <Button variant="secondary" className="h-10 w-10 !px-0 !py-0" onClick={() => onExport(presentation)} title="Изтегляне на файл" aria-label={`Експортирай ${presentation.title || 'презентация'}`}>
               <Download className="w-4 h-4 text-indigo-600" />
             </Button>
             <Button variant="danger" className="h-10 w-10 px-0" onClick={() => onDelete(presentation.id)} title="Изтриване" aria-label={`Изтрий ${presentation.title || 'презентация'}`}>
