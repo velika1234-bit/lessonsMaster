@@ -611,20 +611,27 @@ app.patch("/api/presentations/:id/share", authenticateToken, (req, res) => {
 
   const cleanField = (value: unknown, limit: number) =>
     typeof value === "string" ? value.trim().slice(0, limit) : "";
+  const cleanedSubject = cleanField(subject, 80);
+  const cleanedGrade = cleanField(grade, 40);
+  const cleanedDescription = cleanField(description, 500);
+  if (isShared && (!cleanedSubject || !cleanedGrade)) {
+    return res.status(400).json({ error: "Subject and grade are required to publish a lesson" });
+  }
+  const shareFlag = isShared ? 1 : 0;
   const result = db.prepare(`
     UPDATE presentations
     SET is_shared = ?,
         shared_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END,
-        library_subject = ?,
-        library_grade = ?,
-        library_description = ?
+        library_subject = CASE WHEN ? = 1 THEN ? ELSE library_subject END,
+        library_grade = CASE WHEN ? = 1 THEN ? ELSE library_grade END,
+        library_description = CASE WHEN ? = 1 THEN ? ELSE library_description END
     WHERE id = ? AND teacher_id = ?
   `).run(
-    isShared ? 1 : 0,
-    isShared ? 1 : 0,
-    cleanField(subject, 80),
-    cleanField(grade, 40),
-    cleanField(description, 500),
+    shareFlag,
+    shareFlag,
+    shareFlag, cleanedSubject,
+    shareFlag, cleanedGrade,
+    shareFlag, cleanedDescription,
     req.params.id,
     teacherId
   );
