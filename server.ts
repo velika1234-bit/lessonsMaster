@@ -182,6 +182,8 @@ const rooms = new Map<string, {
     avatarSeed: string;
     responses: Record<number, any>;
     manualGrades: Record<string, number>;
+    bestPointsBySlide: Record<string, number>;
+    attemptsBySlide: Record<string, Array<{ response: any; isCorrect: boolean | null; pointsEarned: number; submittedAt: string }>>;
     score: number;
   }>;
   liveActivity: null | {
@@ -798,7 +800,7 @@ wss.on("connection", (ws) => {
             } else {
               studentId = nanoid(5);
               const avatarSeed = Math.random().toString(36).substring(7);
-              room.students.set(studentId, { ws, connected: true, name: message.name, avatarSeed, responses: {}, manualGrades: {}, score: 0 });
+              room.students.set(studentId, { ws, connected: true, name: message.name, avatarSeed, responses: {}, manualGrades: {}, bestPointsBySlide: {}, attemptsBySlide: {}, score: 0 });
             }
 
             const currentStudent = room.students.get(studentId)!;
@@ -1136,7 +1138,7 @@ wss.on("connection", (ws) => {
               // Score calculation
               if (currentSlide) {
                 const content = JSON.parse(currentSlide.content);
-                const slidePoints = currentSlide.points ?? 1;
+                const slidePoints = Math.max(0, Number(currentSlide.points ?? 1) || 0);
                 let isCorrect = false;
                 let isGraded = true;
                 let pointsEarned = 0;
@@ -1222,16 +1224,31 @@ wss.on("connection", (ws) => {
                   isGraded = false;
                 }
 
-                if (isGraded) {
-                  if (currentSlide.type === 'matching') {
-                    if (pointsEarned > 0) {
-                      student.score = Number((student.score + pointsEarned).toFixed(2));
-                    }
-                  } else if (isCorrect) {
-                    pointsEarned = slidePoints;
-                    student.score += slidePoints;
-                  }
+                const slideKey = String(currentSlide.id ?? room.currentSlideIndex);
+                student.bestPointsBySlide ||= {};
+                student.attemptsBySlide ||= {};
+                const earnedThisAttempt = isGraded
+                  ? Math.min(slidePoints, Math.max(0, currentSlide.type === 'matching' ? pointsEarned : (isCorrect ? slidePoints : 0)))
+                  : 0;
+                const previousBest = student.bestPointsBySlide[slideKey] || 0;
+                const bestAfterAttempt = Number(Math.max(previousBest, earnedThisAttempt).toFixed(2));
+                const scoreDelta = Number((bestAfterAttempt - previousBest).toFixed(2));
+                if (scoreDelta > 0) {
+                  student.score = Number((student.score + scoreDelta).toFixed(2));
                 }
+                student.bestPointsBySlide[slideKey] = bestAfterAttempt;
+                pointsEarned = scoreDelta;
+
+                // Keep a compact attempt history for feedback and reports. Whiteboard data
+                // can contain large image payloads, so keep its score metadata only.
+                const attemptHistory = student.attemptsBySlide[slideKey] || [];
+                attemptHistory.push({
+                  response: currentSlide.type === 'whiteboard' ? null : message.response,
+                  isCorrect: isGraded ? isCorrect : null,
+                  pointsEarned: earnedThisAttempt,
+                  submittedAt: new Date().toISOString(),
+                });
+                student.attemptsBySlide[slideKey] = attemptHistory.slice(-10);
 
                 // Send feedback to student
                 if (ws.readyState === WebSocket.OPEN) {
@@ -1317,6 +1334,12 @@ app.get("/api/sessions/:pin/report", authenticateToken, (req, res) => {
       id: studentId,
       name: room.privacyMode ? `Ученик ${idx + 1}` : s.name,
       score: s.score,
+      attempts: Object.fromEntries(
+        Object.entries(s.attemptsBySlide || {}).filter(([slideKey]) => {
+          const slide = slides.find((candidate: any) => String(candidate.id) === slideKey);
+          return !slide || !ephemeralOnlySlides.has(slide.type);
+        })
+      ),
       responses: Object.fromEntries(
         Object.entries(s.responses).filter(([slideKey]) => {
           const numericIndex = Number(slideKey);

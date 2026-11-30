@@ -58,6 +58,9 @@ export interface Slide {
     imageScale?: number;
     layout?: 'left' | 'right' | 'top' | 'bottom' | 'full';
     expectedAnswer?: string;
+    learningGoal?: string;
+    successCriteria?: string;
+    hint?: string;
   };
 }
 

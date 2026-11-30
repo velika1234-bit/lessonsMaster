@@ -316,18 +316,37 @@ const getReportQuestionStats = (reportData: any) => {
       student,
       response: getResponseForSlide(student, index, slide),
       manualGrade: getManualGradeForStudentSlide(reportData, student, slide),
+      attempts: student.attempts?.[String(slide.id)] || student.attempts?.[String(index)] || [],
     })).filter((entry: any) =>
       (entry.response !== undefined && entry.response !== null) || !!entry.manualGrade
     );
     const correctCount = records.filter((entry: any) =>
       entry.manualGrade ? true : isResponseCorrectForSlide(slide, entry.response)
     ).length;
+    const attemptsCount = records.reduce((sum: number, entry: any) => sum + Math.max(1, entry.attempts.length), 0);
+    const improvedCount = records.filter((entry: any) =>
+      entry.attempts.length > 1 && entry.attempts[entry.attempts.length - 1].pointsEarned > entry.attempts[0].pointsEarned
+    ).length;
+    let mostCommonWrongAnswer: string | null = null;
+    if (slide.type === 'quiz-single' || slide.type === 'boolean') {
+      const wrongAnswers = new Map<string, number>();
+      records.forEach((entry: any) => {
+        if (!isResponseCorrectForSlide(slide, entry.response) && Number.isInteger(entry.response)) {
+          const optionText = slide.content.options?.[entry.response]?.text || String(entry.response);
+          wrongAnswers.set(optionText, (wrongAnswers.get(optionText) || 0) + 1);
+        }
+      });
+      mostCommonWrongAnswer = [...wrongAnswers.entries()].sort((left, right) => right[1] - left[1])[0]?.[0] || null;
+    }
 
     return [{
       index,
       title: slide.content?.title || `Въпрос ${index + 1}`,
       type: slide.type,
       responsesCount: records.length,
+      attemptsCount,
+      improvedCount,
+      mostCommonWrongAnswer,
       correctCount,
       participation: students.length ? (records.length / students.length) * 100 : 0,
       accuracy: records.length ? (correctCount / records.length) * 100 : 0,
@@ -554,6 +573,9 @@ const ReportDetail = ({ user }: { user: User }) => {
       participation: stat.participation,
       correctCount: stat.correctCount,
       responses: stat.responsesCount,
+      attempts: stat.attemptsCount,
+      improved: stat.improvedCount,
+      commonWrongAnswer: stat.mostCommonWrongAnswer,
     }));
 
     questionStats.forEach((item: any) => {
@@ -569,7 +591,15 @@ const ReportDetail = ({ user }: { user: User }) => {
       doc.text(`Успеваемост: ${item.accuracy.toFixed(1)}% (${item.correctCount}/${item.responses})`, 20, currentY);
       currentY += 7;
       doc.text(`Участие: ${item.participation.toFixed(1)}%`, 20, currentY);
-      currentY += 10;
+      currentY += 7;
+      doc.text(`Опити: ${item.attempts} • Подобрили: ${item.improved}`, 20, currentY);
+      currentY += 7;
+      if (item.commonWrongAnswer) {
+        const wrongAnswerLines = doc.splitTextToSize(`Чест грешен отговор: ${item.commonWrongAnswer}`, 170);
+        doc.text(wrongAnswerLines, 20, currentY);
+        currentY += wrongAnswerLines.length * 6;
+      }
+      currentY += 4;
     });
 
     const manualGrades = report.data?.manualGrades || [];
@@ -780,7 +810,9 @@ const ReportDetail = ({ user }: { user: User }) => {
               <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden mb-2">
                 <div className="h-full bg-indigo-500" style={{ width: `${Math.max(0, Math.min(100, slide.accuracy))}%` }} />
               </div>
-              <div className="text-xs text-gray-500">Отговорили: {slide.responsesCount}/{reportAnalytics?.totalStudents || 0} • Верни: {slide.correctCount}</div>
+              <div className="text-xs text-gray-500">Отговорили: {slide.responsesCount}/{reportAnalytics?.totalStudents || 0} • Верни: {slide.correctCount} • Опити: {slide.attemptsCount}</div>
+              {slide.mostCommonWrongAnswer && <div className="mt-1 text-xs text-amber-700">Чест грешен отговор: {slide.mostCommonWrongAnswer}</div>}
+              {slide.improvedCount > 0 && <div className="mt-1 text-xs text-emerald-700">Подобрили резултата след повторен опит: {slide.improvedCount}</div>
             </div>
           ))}
         </div>
@@ -1909,6 +1941,38 @@ const Editor = ({ user }: { user: User }) => {
                         }}
                       />
                     </div>
+                  )}
+                </div>
+
+                <div className="mt-4 grid gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/70 p-4">
+                  <label className="grid gap-1 text-xs font-bold uppercase tracking-wide text-indigo-700">
+                    Учебна цел
+                    <input
+                      className="rounded-lg border border-indigo-100 bg-white px-3 py-2 text-sm font-normal normal-case"
+                      value={activeSlide.content.learningGoal || ''}
+                      placeholder="Какво трябва да могат учениците след този слайд?"
+                      onChange={e => updateContent({ learningGoal: e.target.value })}
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs font-bold uppercase tracking-wide text-indigo-700">
+                    Критерии за успех
+                    <textarea
+                      className="min-h-16 rounded-lg border border-indigo-100 bg-white px-3 py-2 text-sm font-normal normal-case"
+                      value={activeSlide.content.successCriteria || ''}
+                      placeholder="По какво ще познаете, че целта е постигната?"
+                      onChange={e => updateContent({ successCriteria: e.target.value })}
+                    />
+                  </label>
+                  {['quiz-single', 'quiz-multi', 'boolean', 'hotspot', 'labeling', 'matching', 'ordering', 'categorization'].includes(activeSlide.type) && (
+                    <label className="grid gap-1 text-xs font-bold uppercase tracking-wide text-indigo-700">
+                      Подсказка при грешен отговор
+                      <textarea
+                        className="min-h-16 rounded-lg border border-indigo-100 bg-white px-3 py-2 text-sm font-normal normal-case"
+                        value={activeSlide.content.hint || ''}
+                        placeholder="Насочи ученика към следващата стъпка, без да разкриваш решението."
+                        onChange={e => updateContent({ hint: e.target.value })}
+                      />
+                    </label>
                   )}
                 </div>
                 
@@ -3398,7 +3462,14 @@ const HostView = ({ user }: { user: User }) => {
         </div>
       </header>
 
-      <main className="flex-1 p-3 sm:p-6 lg:p-12 flex items-center justify-center relative">
+      <main className="flex-1 p-3 sm:p-6 lg:p-12 flex flex-col items-center justify-center relative">
+        {currentSlide?.content?.learningGoal && (
+          <div className="relative z-10 mb-4 w-full max-w-5xl rounded-xl border border-indigo-100 bg-white/90 px-4 py-3 shadow-sm">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Цел на слайда</div>
+            <div className="font-semibold text-gray-800">{currentSlide.content.learningGoal}</div>
+            {currentSlide.content.successCriteria && <div className="mt-1 text-xs text-gray-500">Успех: {currentSlide.content.successCriteria}</div>}
+          </div>
+        )}
         {presentationData?.globalBackgroundImage && (
           <div 
             className="absolute inset-0 opacity-20 pointer-events-none"
@@ -4129,6 +4200,8 @@ const StudentView = () => {
   const [searchParams] = useSearchParams();
   const [currentSlide, setCurrentSlide] = useState<any>(null);
   const [submitted, setSubmitted] = useState(false);
+  const [attemptNumber, setAttemptNumber] = useState(0);
+  const [showHint, setShowHint] = useState(false);
   const [status, setStatus] = useState<'connecting' | 'waiting' | 'active' | 'closed'>('connecting');
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [openAnswer, setOpenAnswer] = useState('');
@@ -4193,6 +4266,8 @@ const StudentView = () => {
           if (msg.slide) {
             setCurrentSlide(msg.slide);
             setSubmitted(false);
+            setAttemptNumber(0);
+            setShowHint(false);
             setFeedback(null);
             setShowStudentLeaderboard(false);
             setMultiResponses([]);
@@ -4279,8 +4354,24 @@ const StudentView = () => {
   const [liveWhiteboardLineWidth, setLiveWhiteboardLineWidth] = useState(4);
 
   const submitResponse = (response: any) => {
-    ws.current?.send(JSON.stringify({ type: 'SUBMIT_RESPONSE', response }));
+    if (!ws.current || ws.current.readyState !== WebSocket.OPEN || submitted) return;
+    ws.current.send(JSON.stringify({ type: 'SUBMIT_RESPONSE', response }));
+    setAttemptNumber((count) => count + 1);
     setSubmitted(true);
+  };
+
+  const retryQuestion = () => {
+    setFeedback(null);
+    setSubmitted(false);
+    setShowHint(true);
+    setMultiResponses([]);
+    setMatchingConnections({});
+    setSelectedLeft(null);
+    setOpenAnswer('');
+    setLabelPositions({});
+    setSelectedLabelId(null);
+    setCategorizationResponse({});
+    setOrderingResponse([]);
   };
 
   const submitLiveActivityResponse = (response: string) => {
@@ -4598,6 +4689,12 @@ const StudentView = () => {
       <main className="flex-1 p-6 flex flex-col overflow-y-auto relative z-10 transition-colors"
         style={{ backgroundColor: currentSlide.content.backgroundColor || '#ffffff' }}
       >
+        {currentSlide.content.learningGoal && (
+          <div className="relative z-10 mb-4 rounded-xl border border-indigo-100 bg-white/90 px-4 py-3 text-sm shadow-sm">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Цел на задачата</div>
+            <div className="font-semibold text-gray-800">{currentSlide.content.learningGoal}</div>
+          </div>
+        )}
         {presentationData?.globalBackgroundImage && (
           <div 
             className="absolute inset-0 opacity-15 pointer-events-none"
@@ -5398,7 +5495,9 @@ const StudentView = () => {
                       </div>
                       <div>
                         <h3 className="text-2xl font-black text-green-600">Вярно!</h3>
-                        <p className="text-gray-500 font-bold">+{feedback.pointsEarned} точки</p>
+                        <p className="text-gray-500 font-bold">
+                          {feedback.pointsEarned > 0 ? `+${feedback.pointsEarned} точки` : 'Точките за този въпрос вече са отчетени.'}
+                        </p>
                       </div>
                     </>
                   ) : (
@@ -5408,9 +5507,21 @@ const StudentView = () => {
                       </div>
                       <div>
                         <h3 className="text-2xl font-black text-red-600">Грешно</h3>
-                        <p className="text-gray-500 font-bold">Опитай пак следващия път!</p>
+                        {feedback.message && <p className="text-gray-500 font-bold">{feedback.message}</p>}
+                        {feedback.pointsEarned > 0 && <p className="font-bold text-emerald-700">Добавени: +{feedback.pointsEarned} точки</p>}
+                        <p className="text-gray-500 font-bold">Можеш да използваш подсказката и да опиташ отново.</p>
                       </div>
                     </>
+                  )}
+                  {feedback.isCorrect === false && (
+                    <div className="w-full rounded-2xl bg-amber-50 p-4 text-left">
+                      {showHint && <p className="mb-3 text-sm font-medium text-amber-900">{currentSlide?.content?.hint || 'Прегледай внимателно условието и опитай с друга стратегия.'}</p>}
+                      {attemptNumber < 2 && (
+                        <Button className="w-full" onClick={retryQuestion}>
+                          {showHint ? 'Опитай отново' : 'Виж подсказка и опитай пак'}
+                        </Button>
+                      )}
+                    </div>
                   )}
                   <div className="w-full h-px bg-gray-100 my-2" />
                   <div className="text-sm font-bold text-gray-400 uppercase tracking-widest">Общ резултат</div>
