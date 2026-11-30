@@ -298,6 +298,43 @@ const getResponseForSlide = (student: any, index: number, slide?: any) => {
   return undefined;
 };
 
+const getManualGradeForStudentSlide = (reportData: any, student: any, slide: any) =>
+  (reportData?.manualGrades || []).find((grade: any) =>
+    String(grade.studentId) === String(student.id) && String(grade.slideId) === String(slide.id)
+  );
+
+const getReportQuestionStats = (reportData: any) => {
+  const students = reportData?.students || [];
+  const manualGrades = reportData?.manualGrades || [];
+  return (reportData?.slides || []).flatMap((slide: any, index: number) => {
+    const slideGrades = manualGrades.filter((grade: any) => String(grade.slideId) === String(slide.id));
+    const autoGradedType = ['quiz-single', 'quiz-multi', 'boolean', 'hotspot', 'labeling', 'matching', 'ordering', 'categorization'].includes(slide.type);
+    if (!autoGradedType && slideGrades.length === 0) return [];
+    if (slide.type === 'open-question' && !String(slide.content?.expectedAnswer || '').trim() && slideGrades.length === 0) return [];
+
+    const records = students.map((student: any) => ({
+      student,
+      response: getResponseForSlide(student, index, slide),
+      manualGrade: getManualGradeForStudentSlide(reportData, student, slide),
+    })).filter((entry: any) =>
+      (entry.response !== undefined && entry.response !== null) || !!entry.manualGrade
+    );
+    const correctCount = records.filter((entry: any) =>
+      entry.manualGrade ? true : isResponseCorrectForSlide(slide, entry.response)
+    ).length;
+
+    return [{
+      index,
+      title: slide.content?.title || `Въпрос ${index + 1}`,
+      type: slide.type,
+      responsesCount: records.length,
+      correctCount,
+      participation: students.length ? (records.length / students.length) * 100 : 0,
+      accuracy: records.length ? (correctCount / records.length) * 100 : 0,
+    }];
+  });
+};
+
 // --- Auth Components ---
 
 // --- Pages ---
@@ -394,39 +431,22 @@ const ReportDetail = ({ user }: { user: User }) => {
       : 0;
 
 
-    const trackableSlides = (report.data?.slides || [])
-      .map((slide: any, idx: number) => ({ slide, idx }))
-      .filter(({ slide }: any) => isTrackableSlideForRisk(slide));
-
-    const slideStats = trackableSlides
-      .map(({ slide, idx }: any) => {
-        const responses = students
-          .map((student: any) => getResponseForSlide(student, idx, slide))
-          .filter((response: any) => response !== undefined && response !== null);
-
-        const correctCount = responses.filter((response: any) => isResponseCorrectForSlide(slide, response)).length;
-        const participation = totalStudents ? (responses.length / totalStudents) * 100 : 0;
-        const accuracy = responses.length ? (correctCount / responses.length) * 100 : 0;
-
-        return {
-          index: idx,
-          title: slide.content?.title || `Въпрос ${idx + 1}`,
-          type: slide.type,
-          responsesCount: responses.length,
-          correctCount,
-          participation,
-          accuracy,
-        };
-      })
+    const slideStats = getReportQuestionStats(report.data)
       .sort((a: any, b: any) => b.accuracy - a.accuracy);
+    const trackableSlides = slideStats.map((stat: any) => ({
+      slide: report.data.slides[stat.index],
+      idx: stat.index,
+    }));
 
     const atRiskList = students
       .map((student: any) => {
-        const attempted = trackableSlides.filter(({ idx }: any) => {
-          const response = getResponseForSlide(student, idx, report.data?.slides?.[idx]);
-          return response !== undefined && response !== null;
+        const attempted = trackableSlides.filter(({ idx, slide }: any) => {
+          const response = getResponseForSlide(student, idx, slide);
+          return (response !== undefined && response !== null) || !!getManualGradeForStudentSlide(report.data, student, slide);
         });
         const correct = attempted.filter(({ idx, slide }: any) => {
+          const manualGrade = getManualGradeForStudentSlide(report.data, student, slide);
+          if (manualGrade) return true;
           const response = getResponseForSlide(student, idx, slide);
           return isResponseCorrectForSlide(slide, response);
         }).length;
@@ -476,12 +496,14 @@ const ReportDetail = ({ user }: { user: User }) => {
   }, [id, user.id]);
 
   const downloadPDF = async () => {
+    try {
     const [{ jsPDF }, autoTableModule] = await Promise.all([
       import('jspdf'),
       import('jspdf-autotable')
     ]);
     const autoTable = autoTableModule.default;
     const doc = new jsPDF();
+    let pdfFont = 'helvetica';
 
     try {
       const fontUrl = 'https://cdn.jsdelivr.net/gh/googlefonts/roboto@main/src/hinted/Roboto-Regular.ttf';
@@ -492,7 +514,8 @@ const ReportDetail = ({ user }: { user: User }) => {
       );
       doc.addFileToVFS('Roboto-Regular.ttf', fontBase64);
       doc.addFont('Roboto-Regular.ttf', 'Roboto', 'normal');
-      doc.setFont('Roboto');
+      pdfFont = 'Roboto';
+      doc.setFont(pdfFont);
     } catch (e) {
       console.warn("Could not load Cyrillic font", e);
     }
@@ -515,8 +538,8 @@ const ReportDetail = ({ user }: { user: User }) => {
       head: [['#', 'Име на ученик', 'Точки']],
       body: tableData,
       theme: 'striped',
-      headStyles: { fillColor: [79, 70, 229], font: 'Roboto', fontStyle: 'normal' },
-      styles: { font: 'Roboto', fontStyle: 'normal' }
+      headStyles: { fillColor: [79, 70, 229], font: pdfFont, fontStyle: 'normal' },
+      styles: { font: pdfFont, fontStyle: 'normal' }
     });
 
     let currentY = (doc as any).lastAutoTable.finalY + 20;
@@ -524,31 +547,20 @@ const ReportDetail = ({ user }: { user: User }) => {
     doc.text("Анализ по въпроси", 20, currentY);
     currentY += 10;
 
-    const questionStats = (report.data.slides || [])
-      .map((slide: any, idx: number) => {
-        if (!['quiz-single', 'quiz-multi', 'boolean', 'hotspot', 'labeling', 'matching', 'ordering', 'categorization', 'open-question'].includes(slide.type)) return null;
-        if (slide.type === 'open-question' && !String(slide.content?.expectedAnswer || '').trim()) return null;
-        const responses = sortedStudents.map((student: any) => getResponseForSlide(student, idx, slide)).filter((response: any) => response !== undefined && response !== null);
-        const correctCount = responses.filter((response: any) => isResponseCorrectForSlide(slide, response)).length;
-        const accuracy = responses.length ? (correctCount / responses.length) * 100 : 0;
-        const participation = sortedStudents.length ? (responses.length / sortedStudents.length) * 100 : 0;
-
-        return {
-          idx,
-          title: slide.content?.title || `Въпрос ${idx + 1}`,
-          accuracy,
-          participation,
-          correctCount,
-          responses: responses.length,
-        };
-      })
-      .filter(Boolean);
+    const questionStats = getReportQuestionStats(report.data).map((stat: any) => ({
+      idx: stat.index,
+      title: stat.title,
+      accuracy: stat.accuracy,
+      participation: stat.participation,
+      correctCount: stat.correctCount,
+      responses: stat.responsesCount,
+    }));
 
     questionStats.forEach((item: any) => {
       if (currentY > 250) {
         doc.addPage();
         currentY = 20;
-        doc.setFont('Roboto');
+        doc.setFont(pdfFont);
       }
 
       doc.setFontSize(12);
@@ -559,6 +571,26 @@ const ReportDetail = ({ user }: { user: User }) => {
       doc.text(`Участие: ${item.participation.toFixed(1)}%`, 20, currentY);
       currentY += 10;
     });
+
+    const manualGrades = report.data?.manualGrades || [];
+    if (manualGrades.length > 0) {
+      if (currentY > 240) {
+        doc.addPage();
+        currentY = 20;
+      }
+      doc.setFontSize(15);
+      doc.text('Оценки от учителя', 20, currentY);
+      currentY += 8;
+      doc.setFontSize(11);
+      manualGrades.forEach((grade: any) => {
+        if (currentY > 275) {
+          doc.addPage();
+          currentY = 20;
+        }
+        doc.text(`${grade.slideTitle} — ${grade.studentName}: +${grade.points} т.`, 20, currentY);
+        currentY += 6;
+      });
+    }
 
     const atRiskList = reportAnalytics?.atRiskList || [];
     if (atRiskList.length > 0) {
@@ -577,6 +609,10 @@ const ReportDetail = ({ user }: { user: User }) => {
     }
 
     doc.save(`report-${report.id}.pdf`);
+    } catch (err) {
+      console.error('Failed to generate PDF report', err);
+      alert('PDF отчетът не можа да се генерира. Опитайте отново.');
+    }
   };
 
   if (loading) {
@@ -605,7 +641,7 @@ const ReportDetail = ({ user }: { user: User }) => {
         <Button variant="ghost" onClick={() => navigate('/reports')}>
           <ArrowLeft className="w-4 h-4" /> Обратно
         </Button>
-        <Button variant="primary" onClick={downloadPDF}>
+        <Button variant="primary" onClick={() => { void downloadPDF(); }}>
           <Download className="w-4 h-4" /> Изтегли PDF
         </Button>
       </div>
@@ -2847,6 +2883,7 @@ const HostView = ({ user }: { user: User }) => {
       ]);
       const autoTable = autoTableModule.default;
       const doc = new jsPDF();
+    let pdfFont = 'helvetica';
 
       // Add Cyrillic support by loading a font
       try {
@@ -2858,7 +2895,8 @@ const HostView = ({ user }: { user: User }) => {
         );
         doc.addFileToVFS('Roboto-Regular.ttf', fontBase64);
         doc.addFont('Roboto-Regular.ttf', 'Roboto', 'normal');
-        doc.setFont('Roboto');
+        pdfFont = 'Roboto';
+        doc.setFont(pdfFont);
       } catch (e) {
         console.warn("Could not load Cyrillic font, falling back to default", e);
       }
@@ -2881,14 +2919,17 @@ const HostView = ({ user }: { user: User }) => {
       doc.text(`Брой ученици: ${totalStudents}`, 20, 65);
       doc.text(`Среден резултат: ${avgScore.toFixed(1)} т.`, 20, 72);
 
-      const trackableSlides = (data.slides || []).map((slide: any, idx: number) => ({ slide, idx })).filter(({ slide }: any) => isTrackableSlideForRisk(slide));
+      const trackableSlides = (data.slides || []).map((slide: any, idx: number) => ({ slide, idx })).filter(({ slide }: any) =>
+        isTrackableSlideForRisk(slide) || (data.manualGrades || []).some((grade: any) => String(grade.slideId) === String(slide.id))
+      );
       const atRiskList = (data.students || [])
         .map((student: any) => {
           const attempted = trackableSlides.filter(({ idx, slide }: any) => {
             const response = getResponseForSlide(student, idx, slide);
-            return response !== undefined && response !== null;
+            return (response !== undefined && response !== null) || !!getManualGradeForStudentSlide(data, student, slide);
           });
           const correct = attempted.filter(({ idx, slide }: any) => {
+            if (getManualGradeForStudentSlide(data, student, slide)) return true;
             const response = getResponseForSlide(student, idx, slide);
             return isResponseCorrectForSlide(slide, response);
           }).length;
@@ -2911,8 +2952,8 @@ const HostView = ({ user }: { user: User }) => {
         head: [['#', 'Име на ученик', 'Точки']],
         body: tableData,
         theme: 'striped',
-        headStyles: { fillColor: [79, 70, 229], font: 'Roboto', fontStyle: 'normal' },
-        styles: { font: 'Roboto', fontStyle: 'normal' }
+        headStyles: { fillColor: [79, 70, 229], font: pdfFont, fontStyle: 'normal' },
+        styles: { font: pdfFont, fontStyle: 'normal' }
       });
 
       // Question Analysis
@@ -2921,31 +2962,38 @@ const HostView = ({ user }: { user: User }) => {
       doc.text("Анализ по въпроси", 20, currentY);
       currentY += 10;
 
-      data.slides.forEach((slide: any, idx: number) => {
-        if (['quiz-single', 'quiz-multi', 'boolean', 'hotspot', 'labeling', 'matching', 'ordering', 'categorization'].includes(slide.type)) {
-          if (currentY > 250) {
+      getReportQuestionStats(data).forEach((item: any) => {
+        if (currentY > 250) {
+          doc.addPage();
+          currentY = 20;
+          doc.setFont(pdfFont);
+        }
+        doc.setFontSize(12);
+        doc.setFont(pdfFont, "normal");
+        doc.text(`Въпрос ${item.index + 1}: ${item.title}`, 20, currentY);
+        doc.text(`Успеваемост: ${item.accuracy.toFixed(1)}% (${item.correctCount}/${item.responsesCount})`, 20, currentY + 7);
+        doc.text(`Участие: ${item.participation.toFixed(1)}%`, 20, currentY + 14);
+        currentY += 24;
+      });
+
+      if ((data.manualGrades || []).length > 0) {
+        if (currentY > 240) {
+          doc.addPage();
+          currentY = 20;
+        }
+        doc.setFontSize(15);
+        doc.text('Оценки от учителя', 20, currentY);
+        currentY += 8;
+        doc.setFontSize(11);
+        data.manualGrades.forEach((grade: any) => {
+          if (currentY > 275) {
             doc.addPage();
             currentY = 20;
-            doc.setFont('Roboto');
           }
-
-          const responses = data.students.map((s: any) => getResponseForSlide(s, idx, slide)).filter((r: any) => r !== undefined && r !== null);
-          let correctCount = 0;
-
-          responses.forEach((resp: any) => {
-            if (isResponseCorrectForSlide(slide, resp)) correctCount++;
-          });
-
-          const successRate = responses.length ? (correctCount / responses.length) * 100 : 0;
-
-          doc.setFontSize(12);
-          doc.setFont("Roboto", "normal");
-          doc.text(`Въпрос ${idx + 1}: ${slide.content.title}`, 20, currentY);
-          doc.setFont("Roboto", "normal");
-          doc.text(`Успеваемост: ${successRate.toFixed(1)}% (${correctCount}/${totalStudents})`, 20, currentY + 7);
-          currentY += 20;
-        }
-      });
+          doc.text(`${grade.slideTitle} — ${grade.studentName}: +${grade.points} т.`, 20, currentY);
+          currentY += 6;
+        });
+      }
 
       if (atRiskList.length > 0) {
         if (currentY > 240) {
