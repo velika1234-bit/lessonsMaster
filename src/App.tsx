@@ -78,6 +78,28 @@ import {
   increment
 } from 'firebase/firestore';
 
+const getFirebaseIdToken = async (): Promise<string> => {
+  if (!auth) throw new Error("Firebase authentication is not configured.");
+
+  let currentUser = auth.currentUser;
+  if (!currentUser) {
+    currentUser = await new Promise<any>((resolve, reject) => {
+      const unsubscribe = onAuthStateChanged(auth, (user) => {
+        unsubscribe();
+        resolve(user);
+      }, reject);
+    });
+  }
+  if (!currentUser) throw new Error("Please sign in again.");
+  return currentUser.getIdToken();
+};
+
+const apiFetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${await getFirebaseIdToken()}`);
+  return fetch(input, { ...init, headers });
+};
+
 // --- Helpers ---
 const getAvatarUrl = (seed: string) => `https://robohash.org/${seed}?set=set4&bgset=bg1`;
 
@@ -286,7 +308,7 @@ const ReportsDashboard = ({ user }: { user: User }) => {
   useEffect(() => {
     const fetchReports = async () => {
       try {
-        const res = await fetch('/api/reports', {
+        const res = await apiFetch('/api/reports', {
           headers: { 'teacher-id': user.id }
         });
         if (!res.ok) throw new Error('Failed to fetch');
@@ -307,7 +329,7 @@ const ReportsDashboard = ({ user }: { user: User }) => {
     if (!confirm('Сигурни ли сте, че искате да изтриете този доклад?')) return;
     try {
       setReports(prev => prev.filter(r => r.id !== id));
-      const res = await fetch(`/api/reports/${id}`, {
+      const res = await apiFetch(`/api/reports/${id}`, {
         method: 'DELETE',
         headers: { 'teacher-id': user.id }
       });
@@ -432,7 +454,7 @@ const ReportDetail = ({ user }: { user: User }) => {
   useEffect(() => {
     const fetchReport = async () => {
       try {
-        const res = await fetch(`/api/reports/${id}`, {
+        const res = await apiFetch(`/api/reports/${id}`, {
           headers: { 'teacher-id': user.id }
         });
         if (!res.ok) throw new Error('Failed to fetch');
@@ -742,7 +764,7 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
   useEffect(() => {
     const fetchPresentations = async () => {
       try {
-        const res = await fetch('/api/presentations', {
+        const res = await apiFetch('/api/presentations', {
           headers: { 'teacher-id': user.id }
         });
         if (!res.ok) throw new Error('Failed to fetch');
@@ -765,11 +787,11 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
 
   const createNew = async () => {
     try {
-      const res = await fetch('/api/presentations', {
+      const res = await apiFetch('/api/presentations', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'teacher-id': user.id
+
         },
         body: JSON.stringify({ title: 'Нова презентация' })
       });
@@ -816,11 +838,11 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
 
       const generatedData = JSON.parse(response.text);
       
-      const res = await fetch('/api/presentations', {
+      const res = await apiFetch('/api/presentations', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'teacher-id': user.id
+
         },
         body: JSON.stringify({
           title: generatedData.title || aiPrompt || 'Нова презентация',
@@ -855,11 +877,11 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
         // Remove the old ID if it exists
         const { id, ...presentationData } = imported;
         
-        const res = await fetch('/api/presentations', {
+        const res = await apiFetch('/api/presentations', {
           method: 'POST',
           headers: { 
             'Content-Type': 'application/json',
-            'teacher-id': user.id
+
           },
           body: JSON.stringify({
             ...presentationData,
@@ -871,7 +893,7 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
         
         alert('Урокът е качен успешно!');
         // Refresh the list
-        const listRes = await fetch('/api/presentations', {
+        const listRes = await apiFetch('/api/presentations', {
           headers: { 'teacher-id': user.id }
         });
         if (listRes.ok) {
@@ -904,7 +926,7 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
     
     try {
       setPresentations(prev => prev.filter(p => p.id !== id));
-      const res = await fetch(`/api/presentations/${id}`, {
+      const res = await apiFetch(`/api/presentations/${id}`, {
         method: 'DELETE',
         headers: { 'teacher-id': user.id }
       });
@@ -973,7 +995,7 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
               <button 
                 onClick={async () => {
                   if (confirm('ВНИМАНИЕ: Това ще изтрие ВСИЧКИ ваши уроци и отчети от сървъра завинаги. Сигурни ли сте?')) {
-                    await fetch('/api/user/purge', { 
+                    await apiFetch('/api/user/purge', { 
                       method: 'POST', 
                       headers: { 'teacher-id': user.id } 
                     });
@@ -1262,7 +1284,7 @@ const Editor = ({ user }: { user: User }) => {
   useEffect(() => {
     const fetchPresentation = async () => {
       try {
-        const res = await fetch(`/api/presentations/${id}`, {
+        const res = await apiFetch(`/api/presentations/${id}`, {
           headers: { 'teacher-id': user.id }
         });
         if (!res.ok) throw new Error('Failed to fetch');
@@ -1281,11 +1303,11 @@ const Editor = ({ user }: { user: User }) => {
     if (!presentation) return;
     setSaveStatus('saving');
     try {
-      const res = await fetch(`/api/presentations/${id}`, {
+      const res = await apiFetch(`/api/presentations/${id}`, {
         method: 'PUT',
         headers: { 
           'Content-Type': 'application/json',
-          'teacher-id': user.id
+
         },
         body: JSON.stringify(presentation)
       });
@@ -2452,17 +2474,12 @@ const HostView = ({ user }: { user: User }) => {
 
   const [presentationData, setPresentationData] = useState<Presentation | null>(null);
   const latestPresentationRef = useRef<Presentation | null>(null);
-  const latestTeacherIdRef = useRef(user.id);
   const latestPrivacyModeRef = useRef(false);
   const latestPinRef = useRef<string | null>(null);
 
   useEffect(() => {
     latestPresentationRef.current = presentationData;
   }, [presentationData]);
-
-  useEffect(() => {
-    latestTeacherIdRef.current = user.id;
-  }, [user.id]);
 
   useEffect(() => {
     latestPrivacyModeRef.current = hostPrivacyMode;
@@ -2474,7 +2491,7 @@ const HostView = ({ user }: { user: User }) => {
   useEffect(() => {
     if (id) {
       // Fetch from API instead of Firestore
-      fetch(`/api/presentations/${id}`, {
+      apiFetch(`/api/presentations/${id}`, {
         headers: { 'teacher-id': user.id }
       })
         .then(res => res.json())
@@ -2541,28 +2558,38 @@ const HostView = ({ user }: { user: User }) => {
       }, 2000);
     };
 
-    const connectHostSocket = () => {
+    const connectHostSocket = async () => {
       if (disposed) return;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const socket = new WebSocket(`${protocol}//${window.location.host}`);
-      ws.current = socket;
+      try {
+        const ticketResponse = await apiFetch('/api/auth/ws-ticket', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ presentationId: id })
+        });
+        if (!ticketResponse.ok) throw new Error(`Host authorization failed (${ticketResponse.status})`);
+        const { ticket } = await ticketResponse.json();
+        if (disposed || typeof ticket !== 'string') return;
 
-      socket.onopen = () => {
-        clearHostReconnectTimer();
-        setIsConnected(true);
-        socket.send(JSON.stringify({ type: 'HOST_START', presentationId: id }));
-      };
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const socket = new WebSocket(`${protocol}//${window.location.host}`);
+        ws.current = socket;
 
-      socket.onerror = () => {
-        setIsConnected(false);
-      };
+        socket.onopen = () => {
+          clearHostReconnectTimer();
+          setIsConnected(true);
+          socket.send(JSON.stringify({ type: 'HOST_START', presentationId: id, ticket }));
+        };
 
-      socket.onclose = () => {
-        setIsConnected(false);
-        scheduleReconnect();
-      };
+        socket.onerror = () => {
+          setIsConnected(false);
+        };
 
-      socket.onmessage = (e) => {
+        socket.onclose = () => {
+          setIsConnected(false);
+          scheduleReconnect();
+        };
+
+        socket.onmessage = (e) => {
       const msg = JSON.parse(e.data);
       switch (msg.type) {
         case 'ROOM_CREATED':
@@ -2646,11 +2673,11 @@ const HostView = ({ user }: { user: User }) => {
             void (async () => {
               try {
                 setIsSavingReport(true);
-                const saveResponse = await fetch('/api/reports', {
+                const saveResponse = await apiFetch('/api/reports', {
                   method: 'POST',
                   headers: {
                     'Content-Type': 'application/json',
-                    'teacher-id': latestTeacherIdRef.current,
+
                     ...(token ? { Authorization: `Bearer ${token}` } : {})
                   },
                   body: JSON.stringify({
@@ -2681,7 +2708,13 @@ const HostView = ({ user }: { user: User }) => {
           }
           break;
       }
-      };
+        };
+      } catch (error) {
+        if (disposed) return;
+        console.error("Host connection failed:", error);
+        setIsConnected(false);
+        scheduleReconnect();
+      }
     };
 
     connectHostSocket();
@@ -2708,14 +2741,14 @@ const HostView = ({ user }: { user: User }) => {
     try {
       setIsSavingReport(true);
       const token = localStorage.getItem('token');
-      const res = await fetch(`/api/sessions/${pin}/report`);
+      const res = await apiFetch(`/api/sessions/${pin}/report`);
       const data = await res.json();
       
-      const saveResponse = await fetch('/api/reports', {
+      const saveResponse = await apiFetch('/api/reports', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'teacher-id': user.id,
+
           ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify({
@@ -2745,7 +2778,7 @@ const HostView = ({ user }: { user: User }) => {
     if (!pin || isDownloadingReport) return;
     setIsDownloadingReport(true);
     try {
-      const res = await fetch(`/api/sessions/${pin}/report`);
+      const res = await apiFetch(`/api/sessions/${pin}/report`);
       if (!res.ok) {
         throw new Error(`Report fetch failed (${res.status})`);
       }
