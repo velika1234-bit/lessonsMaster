@@ -76,4 +76,9 @@ export interface Presentation {
   slides: Slide[];
   theme?: 'light' | 'dark' | 'indigo' | 'emerald' | 'sunset';
   globalBackgroundImage?: string;
+  is_shared?: number;
+  library_subject?: string | null;
+  library_grade?: string | null;
+  library_description?: string | null;
+  copied_from_author?: string | null;
 }
