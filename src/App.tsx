@@ -2422,6 +2422,9 @@ const HostView = ({ user }: { user: User }) => {
   const [currentSlide, setCurrentSlide] = useState<any>(null);
   const [responses, setResponses] = useState<Record<string, any>>({});
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
+  const [manualGradePoints, setManualGradePoints] = useState(1);
+  const [manualAwardByResponseKey, setManualAwardByResponseKey] = useState<Record<string, number>>({});
+  const [manualBonusByStudent, setManualBonusByStudent] = useState<Record<string, number>>({});
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
