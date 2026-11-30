@@ -34,7 +34,7 @@ export const PresentationsList = ({
       {presentations.map((presentation) => (
         <div
           key={presentation.id}
-          className="flex items-center justify-between gap-4 px-6 py-4 border-b border-gray-100 last:border-b-0 hover:bg-indigo-50/40 transition-colors"
+          className="flex items-center justify-between gap-2 px-3 py-4 sm:gap-4 sm:px-6 border-b border-gray-100 last:border-b-0 hover:bg-indigo-50/40 transition-colors"
         >
           <div className="min-w-0 flex items-center gap-4">
             <div className="p-2.5 bg-indigo-50 rounded-xl text-indigo-600 shrink-0" aria-hidden="true">
@@ -42,17 +42,17 @@ export const PresentationsList = ({
             </div>
             <h3 className="text-base font-black text-gray-900 truncate">{presentation.title || 'Без заглавие'}</h3>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <Button variant="secondary" className="h-10 px-4" onClick={() => onEdit(presentation.id)} title="Редактиране" aria-label={`Редактирай ${presentation.title || 'презентация'}`}>
-              <Edit2 className="w-4 h-4 text-indigo-600" /> Редактирай
+          <div className="flex items-center gap-1 shrink-0 sm:gap-2">
+            <Button variant="secondary" className="h-10 w-10 px-0 sm:w-auto sm:px-4" onClick={() => onEdit(presentation.id)} title="Редактиране" aria-label={`Редактирай ${presentation.title || 'презентация'}`}>
+              <Edit2 className="w-4 h-4 text-indigo-600" /><span className="hidden sm:inline">Редактирай</span>
             </Button>
-            <Button variant="primary" className="h-10 px-4" onClick={() => onHost(presentation.id)} title="Стартиране на урок" aria-label={`Стартирай ${presentation.title || 'презентация'}`}>
-              <Play className="w-4 h-4 text-white fill-current" /> Пусни
+            <Button variant="primary" className="h-10 w-10 px-0 sm:w-auto sm:px-4" onClick={() => onHost(presentation.id)} title="Стартиране на урок" aria-label={`Стартирай ${presentation.title || 'презентация'}`}>
+              <Play className="w-4 h-4 text-white fill-current" /><span className="hidden sm:inline">Пусни</span>
             </Button>
-            <Button variant="secondary" className="h-10 px-3" onClick={() => onExport(presentation)} title="Изтегляне на файл" aria-label={`Експортирай ${presentation.title || 'презентация'}`}>
+            <Button variant="secondary" className="h-10 w-10 px-0" onClick={() => onExport(presentation)} title="Изтегляне на файл" aria-label={`Експортирай ${presentation.title || 'презентация'}`}>
               <Download className="w-4 h-4 text-indigo-600" />
             </Button>
-            <Button variant="danger" className="h-10 px-3" onClick={() => onDelete(presentation.id)} title="Изтриване" aria-label={`Изтрий ${presentation.title || 'презентация'}`}>
+            <Button variant="danger" className="h-10 w-10 px-0" onClick={() => onDelete(presentation.id)} title="Изтриване" aria-label={`Изтрий ${presentation.title || 'презентация'}`}>
               <Trash2 className="w-4 h-4 text-rose-600" />
             </Button>
           </div>
