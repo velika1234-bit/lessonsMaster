@@ -2951,6 +2951,29 @@ const HostView = ({ user }: { user: User }) => {
     };
   }, [students, riskStatsByStudent, studentScores, trackableSlidesSeen]);
 
+  useEffect(() => {
+    if (!liveActivity || liveActivity.type !== 'whiteboard') {
+      setSelectedLiveDrawingId(null);
+      setPinnedLiveDrawingId(null);
+      return;
+    }
+
+    const drawings = liveActivity.drawings || [];
+    if (drawings.length === 0) {
+      setSelectedLiveDrawingId(null);
+      setPinnedLiveDrawingId(null);
+      return;
+    }
+
+    if (!selectedLiveDrawingId || !drawings.some((drawing) => drawing.id === selectedLiveDrawingId)) {
+      setSelectedLiveDrawingId(drawings[0].id);
+    }
+
+    if (pinnedLiveDrawingId && !drawings.some((drawing) => drawing.id === pinnedLiveDrawingId)) {
+      setPinnedLiveDrawingId(null);
+    }
+  }, [liveActivity, selectedLiveDrawingId, pinnedLiveDrawingId]);
+
   if (!pin) return (
     <div className="h-screen flex items-center justify-center bg-indigo-600 text-white">
       <div className="text-center">
@@ -3025,29 +3048,6 @@ const HostView = ({ user }: { user: User }) => {
       ? `${liveActivity.totalResponses}/${students.length} • Чакат: ${unansweredLiveStudents}`
       : `${liveActivity.totalResponses} отговора`)
     : '';
-
-  useEffect(() => {
-    if (!liveActivity || liveActivity.type !== 'whiteboard') {
-      setSelectedLiveDrawingId(null);
-      setPinnedLiveDrawingId(null);
-      return;
-    }
-
-    const drawings = liveActivity.drawings || [];
-    if (drawings.length === 0) {
-      setSelectedLiveDrawingId(null);
-      setPinnedLiveDrawingId(null);
-      return;
-    }
-
-    if (!selectedLiveDrawingId || !drawings.some((drawing) => drawing.id === selectedLiveDrawingId)) {
-      setSelectedLiveDrawingId(drawings[0].id);
-    }
-
-    if (pinnedLiveDrawingId && !drawings.some((drawing) => drawing.id === pinnedLiveDrawingId)) {
-      setPinnedLiveDrawingId(null);
-    }
-  }, [liveActivity, selectedLiveDrawingId, pinnedLiveDrawingId]);
 
   if (!currentSlide) {
     const joinUrl = pin ? `${window.location.origin}/join?pin=${pin}` : '';
