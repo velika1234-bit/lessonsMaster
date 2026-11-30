@@ -2426,6 +2426,14 @@ const HostView = ({ user }: { user: User }) => {
   const [currentSlide, setCurrentSlide] = useState<any>(null);
   const [responses, setResponses] = useState<Record<string, any>>({});
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
+  const [liveActivity, setLiveActivity] = useState<any>(null);
+  const [showLiveComposer, setShowLiveComposer] = useState(false);
+  const [liveActivityType, setLiveActivityType] = useState<'poll' | 'wordcloud' | 'free-response' | 'whiteboard'>('poll');
+  const [liveQuestion, setLiveQuestion] = useState('');
+  const [liveOptionsText, setLiveOptionsText] = useState('');
+  const [expandedResponse, setExpandedResponse] = useState<any>(null);
+  const [selectedLiveDrawingId, setSelectedLiveDrawingId] = useState<string | null>(null);
+  const [pinnedLiveDrawingId, setPinnedLiveDrawingId] = useState<string | null>(null);
   const [manualGradePoints, setManualGradePoints] = useState(1);
   const [manualAwardByResponseKey, setManualAwardByResponseKey] = useState<Record<string, number>>({});
   const [manualBonusByStudent, setManualBonusByStudent] = useState<Record<string, number>>({});
