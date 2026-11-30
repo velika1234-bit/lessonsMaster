@@ -2419,6 +2419,10 @@ const HostView = ({ user }: { user: User }) => {
   const { id } = useParams();
   const [pin, setPin] = useState<string | null>(null);
   const [students, setStudents] = useState<any[]>([]);
+  const [hostOrderingPreview, setHostOrderingPreview] = useState<any[]>([]);
+  const [riskStatsByStudent, setRiskStatsByStudent] = useState<Record<string, { answered: number; correct: number }>>({});
+  const [studentScores, setStudentScores] = useState<Record<string, number>>({});
+  const [trackableSlidesSeen, setTrackableSlidesSeen] = useState(0);
   const [currentSlide, setCurrentSlide] = useState<any>(null);
   const [responses, setResponses] = useState<Record<string, any>>({});
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
@@ -2431,6 +2435,7 @@ const HostView = ({ user }: { user: User }) => {
   const [isConnected, setIsConnected] = useState(false);
   const [hostPrivacyMode, setHostPrivacyMode] = useState(false);
   const [isSavingReport, setIsSavingReport] = useState(false);
+  const [isDownloadingReport, setIsDownloadingReport] = useState(false);
   const [isReportSaved, setIsReportSaved] = useState(false);
   const timerRef = useRef<any>(null);
   const ws = useRef<WebSocket | null>(null);
