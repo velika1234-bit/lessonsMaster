@@ -181,6 +181,7 @@ const rooms = new Map<string, {
     name: string; 
     avatarSeed: string;
     responses: Record<number, any>;
+    manualGrades: Record<string, number>;
     score: number;
   }>;
   liveActivity: null | {
@@ -797,7 +798,7 @@ wss.on("connection", (ws) => {
             } else {
               studentId = nanoid(5);
               const avatarSeed = Math.random().toString(36).substring(7);
-              room.students.set(studentId, { ws, connected: true, name: message.name, avatarSeed, responses: {}, score: 0 });
+              room.students.set(studentId, { ws, connected: true, name: message.name, avatarSeed, responses: {}, manualGrades: {}, score: 0 });
             }
 
             const currentStudent = room.students.get(studentId)!;
@@ -1072,6 +1073,51 @@ wss.on("connection", (ws) => {
           break;
         }
 
+        case "HOST_MANUAL_GRADE": {
+          const room = getAuthorizedHostRoom();
+          if (!room) {
+            ws.send(JSON.stringify({ type: "ERROR", message: "Unauthorized host command." }));
+            break;
+          }
+
+          const studentId = typeof message.studentId === "string" ? message.studentId : "";
+          const slideId = typeof message.slideId === "string" ? message.slideId : "";
+          const student = room.students.get(studentId);
+          const slide = room.slides[room.currentSlideIndex];
+          const manualTypes = new Set(["open-question", "free-response", "whiteboard"]);
+          const rawPoints = Number(message.points);
+          const checked = message.checked === true;
+          if (!student || !slide || String(slide.id) !== slideId || !manualTypes.has(slide.type)
+            || typeof message.checked !== "boolean" || !Number.isFinite(rawPoints) || rawPoints < 0 || rawPoints > 1000) {
+            ws.send(JSON.stringify({ type: "ERROR", message: "Invalid manual grade request." }));
+            break;
+          }
+
+          student.manualGrades ||= {};
+          const previousPoints = student.manualGrades[slideId] ?? 0;
+          const nextPoints = checked ? rawPoints : 0;
+          if (checked) student.manualGrades[slideId] = nextPoints;
+          else delete student.manualGrades[slideId];
+          student.score = Number(Math.max(0, student.score + nextPoints - previousPoints).toFixed(2));
+
+          const leaderboard = Array.from(room.students.entries())
+            .map(([id, entry]) => ({ id, name: entry.name, score: entry.score, avatarSeed: entry.avatarSeed }))
+            .sort((a, b) => b.score - a.score);
+          if (student.ws?.readyState === WebSocket.OPEN) {
+            student.ws.send(JSON.stringify({ type: "SCORE_UPDATE", score: student.score, points: nextPoints }));
+          }
+          if (room.host.readyState === WebSocket.OPEN) {
+            room.host.send(JSON.stringify({
+              type: "MANUAL_GRADE_UPDATED",
+              studentId,
+              slideId,
+              score: student.score,
+              leaderboard: leaderboard.slice(0, 5)
+            }));
+          }
+          break;
+        }
+
         case "SUBMIT_RESPONSE": {
           if (!currentRoomPin) break;
           const room = rooms.get(currentRoomPin);
@@ -1282,6 +1328,20 @@ app.get("/api/sessions/:pin/report", authenticateToken, (req, res) => {
         })
       )
     })),
+    manualGrades: Array.from(room.students.entries()).flatMap(([studentId, student], studentIndex) =>
+      Object.entries(student.manualGrades || {}).flatMap(([slideId, points]) => {
+        const slide = slides.find((candidate: any) => String(candidate.id) === slideId);
+        if (!slide) return [];
+        return [{
+          studentId,
+          studentName: room.privacyMode ? `Ученик ${studentIndex + 1}` : student.name,
+          slideId,
+          slideTitle: JSON.parse(slide.content).title || 'Без заглавие',
+          slideType: slide.type,
+          points,
+        }];
+      })
+    ),
     slides: slides.map(s => ({
       id: s.id,
       type: s.type,
