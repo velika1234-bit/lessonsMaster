@@ -2517,7 +2517,6 @@ const HostView = ({ user }: { user: User }) => {
   const [pinnedLiveDrawingId, setPinnedLiveDrawingId] = useState<string | null>(null);
   const [manualGradePoints, setManualGradePoints] = useState(1);
   const [manualAwardByResponseKey, setManualAwardByResponseKey] = useState<Record<string, number>>({});
-  const [manualBonusByStudent, setManualBonusByStudent] = useState<Record<string, number>>({});
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
@@ -2535,40 +2534,7 @@ const HostView = ({ user }: { user: User }) => {
   const latestPresentationRef = useRef<Presentation | null>(null);
   const latestPrivacyModeRef = useRef(false);
   const latestPinRef = useRef<string | null>(null);
-  const latestManualAwardsRef = useRef(manualAwardByResponseKey);
-  const latestManualBonusRef = useRef(manualBonusByStudent);
-  latestManualAwardsRef.current = manualAwardByResponseKey;
-  latestManualBonusRef.current = manualBonusByStudent;
-
-  const applyManualGradesToReport = (reportData: any) => {
-    const students = Array.isArray(reportData?.students) ? reportData.students : [];
-    const slides = Array.isArray(reportData?.slides) ? reportData.slides : [];
-    const manualGrades = Object.entries(latestManualAwardsRef.current).flatMap(([key, points]) => {
-      const separator = key.lastIndexOf(':');
-      if (separator < 0) return [];
-      const slideId = key.slice(0, separator);
-      const studentId = key.slice(separator + 1);
-      const student = students.find((entry: any) => String(entry.id) === studentId);
-      const slide = slides.find((entry: any) => String(entry.id) === slideId);
-      if (!student || !slide) return [];
-      return [{
-        studentId,
-        studentName: student.name,
-        slideId,
-        slideTitle: slide.content?.title || 'Без заглавие',
-        slideType: slide.type,
-        points: Number(points) || 0,
-      }];
-    });
-    return {
-      ...reportData,
-      students: students.map((student: any) => ({
-        ...student,
-        score: Number(((Number(student.score) || 0) + (latestManualBonusRef.current[String(student.id)] || 0)).toFixed(2)),
-      })),
-      manualGrades,
-    };
-  };
+  const applyManualGradesToReport = (reportData: any) => reportData;
 
   useEffect(() => {
     latestPresentationRef.current = presentationData;
@@ -2726,6 +2692,12 @@ const HostView = ({ user }: { user: User }) => {
           break;
         case 'ERROR':
           alert(`Грешка: ${msg.message}`);
+          break;
+        case 'MANUAL_GRADE_UPDATED':
+          if (typeof msg.score === 'number') {
+            setStudentScores(prev => ({ ...prev, [msg.studentId]: msg.score }));
+          }
+          if (msg.leaderboard) setLeaderboard(msg.leaderboard);
           break;
         case 'RESPONSE_RECEIVED': {
           setResponses(prev => ({ ...prev, [msg.id]: msg.response }));
@@ -3037,32 +3009,34 @@ const HostView = ({ user }: { user: User }) => {
   const getManualResponseKey = (studentId: string) => `${currentSlide?.id || 'no-slide'}:${studentId}`;
 
   const toggleManualGrade = (studentId: string, checked: boolean) => {
+    const slideId = String(currentSlide?.id || '');
+    if (!slideId || !ws.current || ws.current.readyState !== WebSocket.OPEN) return;
     const key = getManualResponseKey(studentId);
-    if (checked) {
-      const awardedPoints = Number(manualGradePoints) || 0;
-      setManualAwardByResponseKey(prev => ({ ...prev, [key]: awardedPoints }));
-      setManualBonusByStudent(prev => ({ ...prev, [studentId]: Number(((prev[studentId] || 0) + awardedPoints).toFixed(2)) }));
-      return;
-    }
-
-    const previouslyAwarded = manualAwardByResponseKey[key] || 0;
-    setManualAwardByResponseKey(prev => {
+    const awardedPoints = checked ? (Number(manualGradePoints) || 0) : 0;
+    setManualAwardByResponseKey((prev) => {
       const next = { ...prev };
-      delete next[key];
+      if (checked) next[key] = awardedPoints;
+      else delete next[key];
       return next;
     });
-    setManualBonusByStudent(prev => ({ ...prev, [studentId]: Number(((prev[studentId] || 0) - previouslyAwarded).toFixed(2)) }));
+    ws.current.send(JSON.stringify({
+      type: 'HOST_MANUAL_GRADE',
+      studentId,
+      slideId,
+      checked,
+      points: awardedPoints,
+    }));
   };
 
   const sortedLeaderboard = useMemo(() => {
     return [...leaderboard]
       .map((student: any) => ({
         ...student,
-        displayScore: Number(((student.score || 0) + (manualBonusByStudent[student.id] || 0)).toFixed(2))
+        displayScore: Number((student.score || 0).toFixed(2))
       }))
       .sort((a: any, b: any) => b.displayScore - a.displayScore)
       .slice(0, 5);
-  }, [leaderboard, manualBonusByStudent]);
+  }, [leaderboard]);
 
   const atRiskInsights = useMemo(() => {
     const list = students
@@ -4250,6 +4224,19 @@ const StudentView = () => {
           if (msg.show) {
             setFinalScore(msg.yourScore);
             setFinalLeaderboard(msg.leaderboard);
+          }
+          break;
+        case 'SCORE_UPDATE':
+          if (typeof msg.score === 'number') {
+            setFinalScore(msg.score);
+            setFeedback({
+              isCorrect: Number(msg.points) > 0,
+              pointsEarned: Number(msg.points) || 0,
+              totalScore: msg.score,
+              message: Number(msg.points) > 0
+                ? 'Учителят потвърди отговора и начисли точка.'
+                : 'Учителят промени оценката.',
+            });
           }
           break;
         case 'FEEDBACK':
