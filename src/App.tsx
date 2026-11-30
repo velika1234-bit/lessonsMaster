@@ -3201,21 +3201,6 @@ const HostView = ({ user }: { user: User }) => {
                   <h4 className="text-indigo-600 font-bold mb-2">Общо ученици</h4>
                   <div className="text-5xl font-black">{students.length}</div>
                 </div>
-                <div className="bg-amber-50 p-6 rounded-3xl border border-amber-100 text-left">
-                  <h4 className="text-amber-700 font-black mb-2">Teacher highlights</h4>
-                  <p className="text-sm text-amber-700 font-semibold mb-3">⚠ Рискови ученици: <span className="font-black">{atRiskInsights.atRiskCount}</span></p>
-                  {atRiskInsights.atRiskList.length > 0 ? (
-                    <ul className="space-y-2 text-xs text-amber-800">
-                      {atRiskInsights.atRiskList.map((student: any) => (
-                        <li key={student.id} className="bg-white/70 border border-amber-100 rounded-xl px-3 py-2">
-                          <span className="font-bold">{student.name}</span>: {student.signals.join(', ')}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-xs text-amber-700">Няма засечени рискови ученици по текущите прагове.</p>
-                  )}
-                </div>
                 <Button className="h-16 text-xl" onClick={downloadReport} disabled={isDownloadingReport}>
                   <Download className="w-6 h-6" /> {isDownloadingReport ? 'Генериране...' : 'Изтегли PDF Отчет'}
                 </Button>
