@@ -2737,7 +2737,6 @@ const HostView = ({ user }: { user: User }) => {
 
     try {
       setIsSavingReport(true);
-      const token = localStorage.getItem('token');
       const res = await apiFetch(`/api/sessions/${pin}/report`);
       const data = await res.json();
       
