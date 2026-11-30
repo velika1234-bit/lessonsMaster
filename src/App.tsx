@@ -3249,22 +3249,22 @@ const HostView = ({ user }: { user: User }) => {
   // Presentation View
   return (
     <div className="h-screen flex flex-col bg-gray-50">
-      <header className="bg-white border-b border-gray-200 px-8 py-4 flex justify-between items-center">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" onClick={() => navigate('/')}><ChevronLeft className="w-4 h-4" /> Назад</Button>
+      <header className="bg-white border-b border-gray-200 px-3 py-3 sm:px-5 lg:px-8 flex flex-wrap justify-between items-center gap-3">
+        <div className="min-w-0 flex flex-1 items-center gap-2 sm:gap-4">
+          <Button variant="ghost" className="h-10 w-10 !px-0 !py-0 sm:w-auto sm:!px-4 sm:!py-2" title="Назад към таблото" aria-label="Назад към таблото" onClick={() => navigate('/')}><ChevronLeft className="w-4 h-4" /><span className="hidden sm:inline">Назад</span></Button>
           <div className="flex items-center gap-2">
             <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500' : 'bg-red-500 animate-pulse'}`} />
-            <div className="bg-indigo-600 text-white px-4 py-1 rounded-full font-bold">PIN: {pin}</div>
+            <div className="bg-indigo-600 text-white px-3 sm:px-4 py-1 rounded-full text-sm font-bold">PIN: {pin}</div>
           </div>
-          <h2 className="text-xl font-bold text-gray-900">{currentSlide.content.title}</h2>
+          <h2 className="min-w-0 max-w-[28vw] truncate text-base sm:text-lg xl:text-xl font-bold text-gray-900" title={currentSlide.content.title}>{currentSlide.content.title}</h2>
         </div>
-        <div className="flex items-center gap-6">
-          <Button variant="secondary" onClick={() => {
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 xl:gap-4">
+          <Button variant="secondary" className="h-10 w-10 !px-0 !py-0 xl:w-auto xl:!px-4 xl:!py-2" title="Класация" aria-label="Покажи класацията" onClick={() => {
             const newState = !showLeaderboard;
             setShowLeaderboard(newState);
             ws.current?.send(JSON.stringify({ type: 'TOGGLE_LEADERBOARD', pin, show: newState }));
           }}>
-            <Users className="w-4 h-4" /> Класация
+            <Users className="w-4 h-4" /><span className="hidden xl:inline">Класация</span>
           </Button>
           {!liveActivity ? (
             <div className="flex items-center gap-2 px-2 py-1 rounded-2xl border border-indigo-100 bg-indigo-50/60">
@@ -3306,12 +3306,12 @@ const HostView = ({ user }: { user: User }) => {
               </button>
             </div>
           ) : (
-            <Button variant="danger" onClick={endLiveActivity}>
-              <X className="w-4 h-4" /> Спри Live активност
+            <Button variant="danger" className="h-10 w-10 !px-0 !py-0 xl:w-auto xl:!px-4 xl:!py-2" title="Спри Live активност" aria-label="Спри Live активност" onClick={endLiveActivity}>
+              <X className="w-4 h-4" /><span className="hidden xl:inline">Спри Live активност</span>
             </Button>
           )}
-          <Button variant="secondary" onClick={downloadReport}>
-            <Download className="w-4 h-4" /> PDF Отчет
+          <Button variant="secondary" className="h-10 w-10 !px-0 !py-0 xl:w-auto xl:!px-4 xl:!py-2" title="PDF отчет" aria-label="Изтегли PDF отчет" onClick={downloadReport}>
+            <Download className="w-4 h-4" /><span className="hidden xl:inline">PDF Отчет</span>
           </Button>
           {timeLeft !== null && (
             <div className={`flex items-center gap-2 font-black text-2xl ${timeLeft < 10 ? 'text-red-500 animate-pulse' : 'text-indigo-600'}`}>
@@ -3319,16 +3319,16 @@ const HostView = ({ user }: { user: User }) => {
               {timeLeft}s
             </div>
           )}
-          <div className="flex items-center gap-2 text-gray-500">
+          <div className="flex items-center gap-1 text-gray-500" aria-label={`${Object.keys(responses).length} от ${students.length} ученици отговориха`} title="Отговорили ученици">
             <Users className="w-5 h-5" />
-            <span className="font-bold">{Object.keys(responses).length} / {students.length}</span>
+            <span className="text-sm font-bold">{Object.keys(responses).length}/{students.length}</span>
           </div>
-          <Button onClick={nextSlide}>Следващ Слайд <ChevronRight className="w-4 h-4" /></Button>
-          <Button variant="danger" onClick={finishSession}>Край</Button>
+          <Button className="h-10 w-10 !px-0 !py-0 xl:w-auto xl:!px-4 xl:!py-2" title="Следващ слайд" aria-label="Следващ слайд" onClick={nextSlide}><span className="hidden xl:inline">Следващ Слайд</span><ChevronRight className="w-4 h-4" /></Button>
+          <Button variant="danger" className="h-10 w-10 !px-0 !py-0 xl:w-auto xl:!px-4 xl:!py-2" title="Край на урока" aria-label="Край на урока" onClick={finishSession}><X className="w-4 h-4" /><span className="hidden xl:inline">Край</span></Button>
         </div>
       </header>
 
-      <main className="flex-1 p-12 flex items-center justify-center relative">
+      <main className="flex-1 p-3 sm:p-6 lg:p-12 flex items-center justify-center relative">
         {presentationData?.globalBackgroundImage && (
           <div 
             className="absolute inset-0 opacity-20 pointer-events-none"
