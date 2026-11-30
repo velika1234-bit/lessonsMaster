@@ -11,49 +11,53 @@ import { existsSync, mkdirSync } from "fs";
 import { fileURLToPath } from "url";
 import bcrypt from "bcryptjs";
 import pkg from "jsonwebtoken";
-const { sign, verify } = pkg;
+import { randomBytes } from "node:crypto";
+import { cert, getApps, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+const { sign } = pkg;
 
-// JWT Configuration
-const JWT_SECRET = process.env.JWT_SECRET || "lesson-master-secret-key-change-in-production";
+// Legacy auth endpoints still issue local JWTs, but protected app routes use Firebase ID tokens.
+const JWT_SECRET = process.env.JWT_SECRET || "lesson-master-secret-key-change-me";
 const JWT_EXPIRES_IN = "7d";
+const generateToken = (userId: string): string => sign({ userId }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 
-// Helper functions for JWT
-const generateToken = (userId: string): string => {
-  return sign({ userId }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
-};
-
-const verifyToken = (token: string): { userId: string } | null => {
-  try {
-    return verify(token, JWT_SECRET) as { userId: string };
-  } catch {
+const firebaseAuth = (() => {
+  const rawServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!rawServiceAccount) {
+    console.warn("FIREBASE_SERVICE_ACCOUNT_JSON is not configured; protected API routes will return 503.");
     return null;
   }
-};
+
+  try {
+    const serviceAccount = JSON.parse(rawServiceAccount);
+    const firebaseApp = getApps().find((app) => app.name === "lesson-master-server")
+      || initializeApp({ credential: cert(serviceAccount) }, "lesson-master-server");
+    return getAuth(firebaseApp);
+  } catch (error) {
+    console.error("Firebase Admin initialization failed:", error);
+    return null;
+  }
+})();
 
 const normalizeAnswerText = (value: string) => value.toLowerCase().trim().replace(/\s+/g, " ");
 
-// Middleware to verify JWT from Authorization header
 const authenticateToken = (req: express.Request, res: express.Response, next: express.NextFunction) => {
-  const authHeader = req.headers.authorization;
-  const token = authHeader?.split(' ')[1]; // Bearer TOKEN
-  
-  // Fallback to teacher-id header for backward compatibility
-  const teacherId = req.headers["teacher-id"] as string;
-  
-  if (token) {
-    const decoded = verifyToken(token);
-    if (decoded) {
-      (req as any).userId = decoded.userId;
-      return next();
-    }
+  const match = req.headers.authorization?.match(/^Bearer\s+(.+)$/i);
+  const token = match?.[1];
+
+  if (!firebaseAuth) {
+    return res.status(503).json({ error: "Authentication is not configured on the server" });
   }
-  
-  if (teacherId) {
-    (req as any).userId = teacherId;
-    return next();
+  if (!token) {
+    return res.status(401).json({ error: "Unauthorized - Firebase ID token required" });
   }
-  
-  return res.status(401).json({ error: "Unauthorized - Invalid or missing token" });
+
+  void firebaseAuth.verifyIdToken(token)
+    .then((decoded) => {
+      (req as any).userId = decoded.uid;
+      next();
+    })
+    .catch(() => res.status(401).json({ error: "Unauthorized - Invalid or expired token" }));
 };
 
 const __filename = fileURLToPath(import.meta.url);
@@ -166,6 +170,7 @@ app.use(express.json());
 // Rooms state
 const rooms = new Map<string, {
   host: WebSocket;
+  teacherId: string;
   presentationId: string;
   currentSlideIndex: number;
   privacyMode: boolean;
@@ -186,6 +191,9 @@ const rooms = new Map<string, {
     responses: Record<string, string>;
   };
 }>();
+
+type HostTicket = { userId: string; presentationId: string; expiresAt: number };
+const hostTickets = new Map<string, HostTicket>();
 
 const getConnectedStudentsCount = (room: { students: Map<string, { connected: boolean }> }) =>
   Array.from(room.students.values()).filter((student) => student.connected).length;
@@ -442,14 +450,6 @@ app.get("/api/auth/google/callback", async (req, res) => {
   }
 });
 
-// Debug route to check registrations
-app.get("/api/debug/check-email", (req, res) => {
-  const email = req.query.email;
-  if (!email) return res.status(400).json({ error: "Email required" });
-  const users = db.prepare("SELECT id, email, name, created_at FROM users WHERE email = ?").all(email);
-  res.json({ count: users.length, users });
-});
-
 // Helper to ensure teacher exists in SQLite (fallback for session mismatch)
 const ensureTeacher = async (id: string, name: string = "Учител") => {
   const user = db.prepare("SELECT id FROM users WHERE id = ?").get(id);
@@ -464,6 +464,24 @@ const ensureTeacher = async (id: string, name: string = "Учител") => {
     );
   }
 };
+
+app.post("/api/auth/ws-ticket", authenticateToken, (req, res) => {
+  const userId = (req as any).userId as string;
+  const presentationId = typeof req.body?.presentationId === "string" ? req.body.presentationId : "";
+  if (!presentationId) return res.status(400).json({ error: "Presentation ID is required" });
+
+  const presentation = db.prepare("SELECT id FROM presentations WHERE id = ? AND teacher_id = ?").get(presentationId, userId);
+  if (!presentation) return res.status(404).json({ error: "Presentation not found" });
+
+  const now = Date.now();
+  for (const [ticket, ticketData] of hostTickets.entries()) {
+    if (ticketData.expiresAt <= now) hostTickets.delete(ticket);
+  }
+
+  const ticket = randomBytes(32).toString("base64url");
+  hostTickets.set(ticket, { userId, presentationId, expiresAt: now + 30_000 });
+  res.status(201).json({ ticket, expiresIn: 30 });
+});
 
 app.get("/api/presentations", authenticateToken, async (req, res) => {
   const teacherId = (req as any).userId;
@@ -512,7 +530,7 @@ app.post("/api/presentations", authenticateToken, async (req, res) => {
 
 app.get("/api/presentations/:id", authenticateToken, (req, res) => {
   const teacherId = (req as any).userId;
-  const presentation = db.prepare("SELECT * FROM presentations WHERE id = ?").get(req.params.id);
+  const presentation = db.prepare("SELECT * FROM presentations WHERE id = ? AND teacher_id = ?").get(req.params.id, teacherId);
   if (!presentation) return res.status(404).json({ error: "Not found" });
   
   // Allow students to view presentation if they have the PIN, but for editor/host we check teacherId
@@ -597,7 +615,13 @@ app.post("/api/reports", authenticateToken, async (req, res) => {
   }
 
   // Check if presentation exists, if not, we still save the report but without FK constraint issues
-  const presentationExists = db.prepare("SELECT id FROM presentations WHERE id = ?").get(presentationId);
+  const presentationOwner = presentationId
+    ? db.prepare("SELECT teacher_id FROM presentations WHERE id = ?").get(presentationId) as { teacher_id: string } | undefined
+    : undefined;
+  if (presentationOwner && presentationOwner.teacher_id !== teacherId) {
+    return res.status(404).json({ error: "Presentation not found" });
+  }
+  const presentationExists = !!presentationOwner;
   const finalPresentationId = presentationExists ? presentationId : 'deleted';
 
   // If it doesn't exist and we haven't created the 'deleted' placeholder, do it once
@@ -666,6 +690,15 @@ app.get("/api/health", (req, res) => {
 wss.on("connection", (ws) => {
   let currentRoomPin: string | null = null;
   let studentId: string | null = null;
+  let hostUserId: string | null = null;
+  let hostPresentationId: string | null = null;
+
+  const getAuthorizedHostRoom = () => {
+    if (!hostUserId || !hostPresentationId || !currentRoomPin) return null;
+    const room = rooms.get(currentRoomPin);
+    if (!room || room.host !== ws || room.teacherId !== hostUserId || room.presentationId !== hostPresentationId) return null;
+    return room;
+  };
 
   ws.on("message", (data) => {
     try {
@@ -673,35 +706,54 @@ wss.on("connection", (ws) => {
 
       switch (message.type) {
         case "HOST_START": {
-          let pin = null;
-          
-          // 1. Find if there's an existing room for this presentation
-          for (const [p, r] of rooms.entries()) {
-            if (r.presentationId === message.presentationId) {
-              pin = p;
-              r.host = ws; // Update to the newest WebSocket connection
+          const ticket = typeof message.ticket === "string" ? message.ticket : "";
+          const ticketData = hostTickets.get(ticket);
+          if (ticket) hostTickets.delete(ticket);
+
+          const presentationId = typeof message.presentationId === "string" ? message.presentationId : "";
+          if (studentId || hostUserId || !ticketData || ticketData.expiresAt <= Date.now()
+            || ticketData.presentationId !== presentationId) {
+            ws.send(JSON.stringify({ type: "ERROR", message: "Host authentication failed. Refresh the page and try again." }));
+            break;
+          }
+
+          const ownedPresentation = db.prepare("SELECT id FROM presentations WHERE id = ? AND teacher_id = ?")
+            .get(presentationId, ticketData.userId);
+          if (!ownedPresentation) {
+            ws.send(JSON.stringify({ type: "ERROR", message: "Presentation not found or access denied." }));
+            break;
+          }
+
+          hostUserId = ticketData.userId;
+          hostPresentationId = presentationId;
+          let pin: string | null = null;
+
+          for (const [existingPin, room] of rooms.entries()) {
+            if (room.presentationId === presentationId && room.teacherId === hostUserId) {
+              pin = existingPin;
+              room.host = ws;
               break;
             }
           }
 
-          // 2. If no room exists, create a new one
           if (!pin) {
             pin = Math.floor(100000 + Math.random() * 900000).toString();
             rooms.set(pin, {
               host: ws,
-              presentationId: message.presentationId,
+              teacherId: hostUserId,
+              presentationId,
               currentSlideIndex: -1,
               privacyMode: false,
-              slides: loadSlidesForPresentation(message.presentationId),
+              slides: loadSlidesForPresentation(presentationId),
               students: new Map()
             });
           }
-          
+
           currentRoomPin = pin;
           const room = rooms.get(pin);
           if (!room) break;
-          
-          // 3. Always send the current state back to the host
+
+          // Always send the current state back to the authenticated host.
           room.slides = loadSlidesForPresentation(room.presentationId);
           const currentSlide = room.slides[room.currentSlideIndex];
           
@@ -726,6 +778,10 @@ wss.on("connection", (ws) => {
         }
 
         case "JOIN_ROOM": {
+          if (hostUserId) {
+            ws.send(JSON.stringify({ type: "ERROR", message: "Host connection cannot join as a student." }));
+            break;
+          }
           const room = rooms.get(message.pin);
           if (room) {
             const normalizedName = String(message.name || '').trim();
@@ -797,26 +853,15 @@ wss.on("connection", (ws) => {
 
         case "START_PRESENTATION":
         case "NEXT_SLIDE": {
-          let pin = currentRoomPin || message.pin;
-          
-          // Fallback: if we don't have a pin but we have a presentationId, find the room
-          if (!pin && message.presentationId) {
-            for (const [p, r] of rooms.entries()) {
-              if (r.presentationId === message.presentationId) {
-                pin = p;
-                break;
-              }
-            }
-          }
+          const pin = currentRoomPin;
+          const room = getAuthorizedHostRoom();
 
-          if (!pin) {
-            ws.send(JSON.stringify({ type: "ERROR", message: "Session not found. Please refresh." }));
+          if (!pin || !room) {
+            ws.send(JSON.stringify({ type: "ERROR", message: "Unauthorized host command." }));
             break;
           }
 
-          const room = rooms.get(pin);
-          
-          if (room && room.host === ws) {
+          if (room.host === ws) {
             currentRoomPin = pin; // Ensure it's set for future messages
             if (message.type === "START_PRESENTATION") {
               room.currentSlideIndex = 0;
@@ -879,11 +924,10 @@ wss.on("connection", (ws) => {
         }
 
         case "TOGGLE_LEADERBOARD": {
-          if (!currentRoomPin) break;
-          const room = rooms.get(currentRoomPin);
-          if (room && room.host === ws) {
+          const room = getAuthorizedHostRoom();
+          if (room) {
             const leaderboard = Array.from(room.students.values())
-              .map(s => ({ name: s.name, score: s.score, avatarSeed: s.avatarSeed }))
+              .map((s, idx) => ({ name: room.privacyMode ? `Ученик ${idx + 1}` : s.name, score: s.score, avatarSeed: s.avatarSeed }))
               .sort((a, b) => b.score - a.score);
             
             room.students.forEach(s => {
@@ -901,9 +945,11 @@ wss.on("connection", (ws) => {
         }
 
         case "HOST_START_ACTIVITY": {
-          if (!currentRoomPin) break;
-          const room = rooms.get(currentRoomPin);
-          if (!room || room.host !== ws) break;
+          const room = getAuthorizedHostRoom();
+          if (!room) {
+            ws.send(JSON.stringify({ type: "ERROR", message: "Unauthorized host command." }));
+            break;
+          }
 
           const allowedActivityTypes = new Set(['poll', 'wordcloud', 'free-response', 'whiteboard']);
           const activityType = allowedActivityTypes.has(message.activityType) ? message.activityType : 'wordcloud';
@@ -954,9 +1000,11 @@ wss.on("connection", (ws) => {
         }
 
         case "HOST_END_ACTIVITY": {
-          if (!currentRoomPin) break;
-          const room = rooms.get(currentRoomPin);
-          if (!room || room.host !== ws) break;
+          const room = getAuthorizedHostRoom();
+          if (!room) {
+            ws.send(JSON.stringify({ type: "ERROR", message: "Unauthorized host command." }));
+            break;
+          }
           room.liveActivity = null;
 
           if (room.host.readyState === WebSocket.OPEN) {
@@ -971,9 +1019,11 @@ wss.on("connection", (ws) => {
         }
 
         case "HOST_RESET_ACTIVITY_RESPONSES": {
-          if (!currentRoomPin) break;
-          const room = rooms.get(currentRoomPin);
-          if (!room || room.host !== ws || !room.liveActivity) break;
+          const room = getAuthorizedHostRoom();
+          if (!room || !room.liveActivity) {
+            ws.send(JSON.stringify({ type: "ERROR", message: "Unauthorized host command or no active activity." }));
+            break;
+          }
 
           room.liveActivity.responses = {};
           const hostUpdate = buildLiveActivityPayload(room.liveActivity);
@@ -1199,9 +1249,10 @@ wss.on("connection", (ws) => {
   });
 });
 
-app.get("/api/sessions/:pin/report", (req, res) => {
+app.get("/api/sessions/:pin/report", authenticateToken, (req, res) => {
   const room = rooms.get(req.params.pin);
-  if (!room) return res.status(404).json({ error: "Session not found" });
+  const teacherId = (req as any).userId as string;
+  if (!room || room.teacherId !== teacherId) return res.status(404).json({ error: "Session not found" });
 
   const presentation = db.prepare("SELECT * FROM presentations WHERE id = ?").get(room.presentationId);
   const slides = db.prepare("SELECT * FROM slides WHERE presentation_id = ? ORDER BY \"order\" ASC").all(room.presentationId);
@@ -1210,8 +1261,8 @@ app.get("/api/sessions/:pin/report", (req, res) => {
   const reportData = {
     presentationTitle: presentation.title,
     date: new Date().toLocaleDateString("bg-BG"),
-    students: Array.from(room.students.values()).map(s => ({
-      name: s.name,
+    students: Array.from(room.students.values()).map((s, idx) => ({
+      name: room.privacyMode ? `Ученик ${idx + 1}` : s.name,
       score: s.score,
       responses: Object.fromEntries(
         Object.entries(s.responses).filter(([slideIndex]) => {
