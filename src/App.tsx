@@ -35,6 +35,10 @@ import {
   Zap,
   FileText,
   ArrowLeft,
+  BookOpen,
+  Copy,
+  Search,
+  Share2,
   Save,
   Settings,
   XCircle,
@@ -849,6 +853,10 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiSourceText, setAiSourceText] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
+  const [shareTarget, setShareTarget] = useState<Presentation | null>(null);
+  const [shareMetadata, setShareMetadata] = useState({ subject: '', grade: '', description: '' });
+  const [isSavingShare, setIsSavingShare] = useState(false);
+  const [shareRightsConfirmed, setShareRightsConfirmed] = useState(false);
   const navigate = useNavigate();
 
 
@@ -1028,6 +1036,60 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
     }
   };
 
+
+  const openShareDialog = (id: string) => {
+    const presentation = presentations.find((item) => item.id === id);
+    if (!presentation) return;
+    setShareMetadata({
+      subject: presentation.library_subject || '',
+      grade: presentation.library_grade || '',
+      description: presentation.library_description || '',
+    });
+    setShareRightsConfirmed(false);
+    setShareTarget(presentation);
+  };
+
+  const togglePresentationSharing = async (id: string, currentlyShared: boolean) => {
+    if (!currentlyShared) {
+      openShareDialog(id);
+      return;
+    }
+    if (!confirm('Урокът ще бъде скрит от библиотеката. Вече направените копия при други учители ще останат.')) return;
+    try {
+      const res = await apiFetch(`/api/presentations/${id}/share`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isShared: false }),
+      });
+      if (!res.ok) throw new Error('Unshare failed');
+      setPresentations((current) => current.map((item) => item.id === id ? { ...item, is_shared: 0 } : item));
+    } catch (error) {
+      alert('Не успяхме да премахнем урока от библиотеката.');
+    }
+  };
+
+  const publishPresentation = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!shareTarget) return;
+    setIsSavingShare(true);
+    try {
+      const res = await apiFetch(`/api/presentations/${shareTarget.id}/share`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isShared: true, ...shareMetadata }),
+      });
+      if (!res.ok) throw new Error('Share failed');
+      setPresentations((current) => current.map((item) => item.id === shareTarget.id
+        ? { ...item, is_shared: 1, library_subject: shareMetadata.subject, library_grade: shareMetadata.grade, library_description: shareMetadata.description }
+        : item));
+      setShareTarget(null);
+    } catch (error) {
+      alert('Не успяхме да публикуваме урока в библиотеката.');
+    } finally {
+      setIsSavingShare(false);
+    }
+  };
+
   const handleLogout = async () => {
     if (!auth) {
       onLogout();
@@ -1054,6 +1116,9 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
           </div>
         </div>
         <div className="flex gap-3">
+          <Button variant="secondary" onClick={() => navigate('/library')}>
+            <BookOpen className="w-4 h-4" /> Библиотека
+          </Button>
           <Button variant="secondary" onClick={() => navigate('/reports')}>
             <FileText className="w-4 h-4" /> Доклади
           </Button>
@@ -1111,6 +1176,46 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
             </p>
           </div>
         </div>
+
+
+      {shareTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <form onSubmit={(event) => { void publishPresentation(event); }} className="w-full max-w-xl rounded-3xl bg-white p-6 shadow-2xl sm:p-8">
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-black text-gray-900">Сподели урока</h2>
+                <p className="mt-1 text-sm text-gray-500">{shareTarget.title}</p>
+              </div>
+              <button type="button" onClick={() => setShareTarget(null)} className="rounded-full p-2 text-gray-400 hover:bg-gray-100" aria-label="Затвори"><X className="h-5 w-5" /></button>
+            </div>
+            <p className="mb-5 rounded-xl bg-indigo-50 p-3 text-sm text-indigo-900">
+              Другите учители ще могат да го копират и редактират. Техните промени няма да засегнат твоя оригинал. Ученически резултати не се споделят.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="grid gap-1 text-sm font-bold text-gray-700">
+                Предмет
+                <input required maxLength={80} value={shareMetadata.subject} onChange={(event) => setShareMetadata({ ...shareMetadata, subject: event.target.value })} className="rounded-xl border border-gray-200 px-3 py-2 font-normal" placeholder="Напр. История" />
+              </label>
+              <label className="grid gap-1 text-sm font-bold text-gray-700">
+                Клас
+                <input required maxLength={40} value={shareMetadata.grade} onChange={(event) => setShareMetadata({ ...shareMetadata, grade: event.target.value })} className="rounded-xl border border-gray-200 px-3 py-2 font-normal" placeholder="Напр. 5. клас" />
+              </label>
+              <label className="grid gap-1 text-sm font-bold text-gray-700 sm:col-span-2">
+                Кратко описание
+                <textarea maxLength={500} value={shareMetadata.description} onChange={(event) => setShareMetadata({ ...shareMetadata, description: event.target.value })} className="min-h-24 rounded-xl border border-gray-200 px-3 py-2 font-normal" placeholder="Какво ще научат учениците?" />
+              </label>
+            </div>
+            <label className="mt-4 flex items-start gap-3 text-xs text-gray-600">
+              <input type="checkbox" required checked={shareRightsConfirmed} onChange={(event) => setShareRightsConfirmed(event.target.checked)} className="mt-0.5" />
+              Потвърждавам, че имам право да споделям урока и приложените материали.
+            </label>
+            <div className="mt-6 flex justify-end gap-3">
+              <Button type="button" variant="ghost" onClick={() => setShareTarget(null)}>Отказ</Button>
+              <Button type="submit" disabled={isSavingShare || !shareRightsConfirmed}>{isSavingShare ? 'Публикуване…' : 'Публикувай в библиотеката'}</Button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* AI Modal for Dashboard */}
       <AnimatePresence>
@@ -1188,7 +1293,100 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
             onHost={(presentationId) => navigate(`/host/${presentationId}`)}
             onExport={exportPresentation}
             onDelete={deletePresentation}
+            onToggleShare={togglePresentationSharing}
           />
+        </div>
+      )}
+    </div>
+  );
+};
+
+
+const SharedLibrary = () => {
+  const [items, setItems] = useState<any[]>([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [copyingId, setCopyingId] = useState<string | null>(null);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const res = await apiFetch(`/api/library?q=${encodeURIComponent(search)}`);
+        if (!res.ok) throw new Error('Library request failed');
+        const data = await res.json();
+        if (!cancelled) {
+          setItems(data);
+          setError('');
+        }
+      } catch (err) {
+        if (!cancelled) setError('Библиотеката не можа да се зареди.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [search]);
+
+  const copyLesson = async (id: string) => {
+    setCopyingId(id);
+    try {
+      const res = await apiFetch(`/api/library/${id}/copy`, { method: 'POST' });
+      if (!res.ok) throw new Error('Copy failed');
+      const data = await res.json();
+      navigate(`/edit/${data.id}`);
+    } catch (err) {
+      setError('Урокът не можа да бъде копиран. Опитай отново.');
+      setCopyingId(null);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl p-5 sm:p-8">
+      <div className="mb-8 flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-black text-gray-900 sm:text-4xl">Библиотека с уроци</h1>
+          <p className="mt-2 text-gray-500">Разгледай споделени уроци и копирай такъв, който искаш да пригодиш към своя клас.</p>
+        </div>
+        <Button variant="ghost" onClick={() => navigate('/')}><ArrowLeft className="h-4 w-4" /> Моите уроци</Button>
+      </div>
+
+      <label className="mb-6 flex items-center gap-3 rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+        <Search className="h-5 w-5 text-gray-400" />
+        <input value={search} onChange={(event) => setSearch(event.target.value)} className="w-full bg-transparent outline-none" placeholder="Търси по урок, предмет, клас или автор" />
+      </label>
+
+      {error && <div role="alert" className="mb-4 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</div>}
+      {loading ? (
+        <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-indigo-600" /></div>
+      ) : items.length === 0 ? (
+        <div className="rounded-3xl border-2 border-dashed border-gray-200 bg-white p-10 text-center text-gray-500">
+          Няма споделени уроци, които да отговарят на търсенето.
+        </div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {items.map((item) => (
+            <article key={item.id} className="flex flex-col rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
+              <div className="mb-3 flex flex-wrap gap-2 text-xs font-bold">
+                {item.library_subject && <span className="rounded-full bg-indigo-50 px-3 py-1 text-indigo-700">{item.library_subject}</span>}
+                {item.library_grade && <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-700">{item.library_grade}</span>}
+              </div>
+              <h2 className="text-xl font-black text-gray-900">{item.title || 'Урок без заглавие'}</h2>
+              <p className="mt-1 text-sm text-gray-500">Автор: {item.author_name || 'Учител'} · {item.slide_count} слайда</p>
+              {item.library_description && <p className="mt-3 text-sm leading-relaxed text-gray-700">{item.library_description}</p>}
+              <div className="mt-auto pt-5">
+                <Button className="w-full" onClick={() => { void copyLesson(item.id); }} disabled={copyingId === item.id}>
+                  <Copy className="h-4 w-4" /> {copyingId === item.id ? 'Копиране…' : 'Копирай в моите уроци'}
+                </Button>
+              </div>
+            </article>
+          ))}
         </div>
       )}
     </div>
@@ -1503,11 +1701,14 @@ const Editor = ({ user }: { user: User }) => {
           <Button variant="ghost" onClick={() => navigate('/')}>
             <ChevronLeft className="w-5 h-5" /> Назад
           </Button>
-          <input 
-            className="text-xl font-bold bg-transparent border-none focus:ring-0 w-64"
-            value={presentation.title || ''}
-            onChange={e => setPresentation({ ...presentation, title: e.target.value })}
-          />
+          <div className="flex flex-col">
+            <input
+              className="text-xl font-bold bg-transparent border-none focus:ring-0 w-64"
+              value={presentation.title || ''}
+              onChange={e => setPresentation({ ...presentation, title: e.target.value })}
+            />
+            {presentation.copied_from_author && <span className="px-1 text-[10px] text-gray-500">Копие от {presentation.copied_from_author}</span>}
+          </div>
         </div>
         <div className="flex gap-3 items-center">
           <div className="text-xs font-medium mr-4 flex items-center gap-2">
@@ -5582,6 +5783,7 @@ export default function App() {
       <div className="min-h-screen bg-slate-50 font-sans text-gray-900">
         <Routes>
           <Route path="/reports" element={<ReportsDashboard user={user} />} />
+          <Route path="/library" element={<SharedLibrary />} />
           <Route path="/reports/:id" element={<ReportDetail user={user} />} />
           <Route path="/" element={<Dashboard user={user} onLogout={handleLogout} />} />
           <Route path="/edit/:id" element={<Editor user={user} />} />
