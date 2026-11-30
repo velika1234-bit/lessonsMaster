@@ -309,7 +309,7 @@ const ReportsDashboard = ({ user }: { user: User }) => {
     const fetchReports = async () => {
       try {
         const res = await apiFetch('/api/reports', {
-          headers: { 'teacher-id': user.id }
+          headers: {  }
         });
         if (!res.ok) throw new Error('Failed to fetch');
         const data = await res.json();
@@ -331,7 +331,7 @@ const ReportsDashboard = ({ user }: { user: User }) => {
       setReports(prev => prev.filter(r => r.id !== id));
       const res = await apiFetch(`/api/reports/${id}`, {
         method: 'DELETE',
-        headers: { 'teacher-id': user.id }
+        headers: {  }
       });
       if (!res.ok) throw new Error('Delete failed');
     } catch (err) {
@@ -455,7 +455,7 @@ const ReportDetail = ({ user }: { user: User }) => {
     const fetchReport = async () => {
       try {
         const res = await apiFetch(`/api/reports/${id}`, {
-          headers: { 'teacher-id': user.id }
+          headers: {  }
         });
         if (!res.ok) throw new Error('Failed to fetch');
         const data = await res.json();
@@ -765,7 +765,7 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
     const fetchPresentations = async () => {
       try {
         const res = await apiFetch('/api/presentations', {
-          headers: { 'teacher-id': user.id }
+          headers: {  }
         });
         if (!res.ok) throw new Error('Failed to fetch');
         const data = await res.json();
@@ -894,7 +894,7 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
         alert('Урокът е качен успешно!');
         // Refresh the list
         const listRes = await apiFetch('/api/presentations', {
-          headers: { 'teacher-id': user.id }
+          headers: {  }
         });
         if (listRes.ok) {
           const data = await listRes.json();
@@ -928,7 +928,7 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
       setPresentations(prev => prev.filter(p => p.id !== id));
       const res = await apiFetch(`/api/presentations/${id}`, {
         method: 'DELETE',
-        headers: { 'teacher-id': user.id }
+        headers: {  }
       });
       if (!res.ok) throw new Error('Delete failed');
     } catch (error: any) {
@@ -997,7 +997,7 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
                   if (confirm('ВНИМАНИЕ: Това ще изтрие ВСИЧКИ ваши уроци и отчети от сървъра завинаги. Сигурни ли сте?')) {
                     await apiFetch('/api/user/purge', { 
                       method: 'POST', 
-                      headers: { 'teacher-id': user.id } 
+                      headers: {  } 
                     });
                     window.location.reload();
                   }
@@ -1285,7 +1285,7 @@ const Editor = ({ user }: { user: User }) => {
     const fetchPresentation = async () => {
       try {
         const res = await apiFetch(`/api/presentations/${id}`, {
-          headers: { 'teacher-id': user.id }
+          headers: {  }
         });
         if (!res.ok) throw new Error('Failed to fetch');
         const data = await res.json();
@@ -2492,7 +2492,7 @@ const HostView = ({ user }: { user: User }) => {
     if (id) {
       // Fetch from API instead of Firestore
       apiFetch(`/api/presentations/${id}`, {
-        headers: { 'teacher-id': user.id }
+        headers: {  }
       })
         .then(res => res.json())
         .then(data => {
@@ -2669,7 +2669,6 @@ const HostView = ({ user }: { user: User }) => {
           // Auto-save report to database when finished via API
           const presentation = latestPresentationRef.current;
           if (presentation) {
-            const token = localStorage.getItem('token');
             void (async () => {
               try {
                 setIsSavingReport(true);
@@ -2677,8 +2676,6 @@ const HostView = ({ user }: { user: User }) => {
                   method: 'POST',
                   headers: {
                     'Content-Type': 'application/json',
-
-                    ...(token ? { Authorization: `Bearer ${token}` } : {})
                   },
                   body: JSON.stringify({
                     presentationId: presentation.id,
@@ -2748,8 +2745,6 @@ const HostView = ({ user }: { user: User }) => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify({
           presentationId: id,
