@@ -1078,10 +1078,16 @@ wss.on("connection", (ws) => {
           if (room && studentId) {
             const student = room.students.get(studentId);
             if (student) {
-              student.responses[room.currentSlideIndex] = message.response;
-              
-              // Score calculation
               const currentSlide = room.slides[room.currentSlideIndex];
+              // Keep the stable slide ID as the canonical key so archived answers still
+              // match if slide ordering changes while a session is running. Preserve the
+              // numeric key for reports created by older versions.
+              student.responses[room.currentSlideIndex] = message.response;
+              if (currentSlide?.id != null) {
+                student.responses[String(currentSlide.id)] = message.response;
+              }
+
+              // Score calculation
               if (currentSlide) {
                 const content = JSON.parse(currentSlide.content);
                 const slidePoints = currentSlide.points ?? 1;
@@ -1265,15 +1271,18 @@ app.get("/api/sessions/:pin/report", authenticateToken, (req, res) => {
       name: room.privacyMode ? `Ученик ${idx + 1}` : s.name,
       score: s.score,
       responses: Object.fromEntries(
-        Object.entries(s.responses).filter(([slideIndex]) => {
-          const idx = Number(slideIndex);
-          const slide = slides[idx];
+        Object.entries(s.responses).filter(([slideKey]) => {
+          const numericIndex = Number(slideKey);
+          const slide = Number.isInteger(numericIndex) && String(numericIndex) === slideKey
+            ? slides[numericIndex]
+            : slides.find((candidate: any) => String(candidate.id) === slideKey);
           if (!slide) return true;
           return !ephemeralOnlySlides.has(slide.type);
         })
       )
     })),
     slides: slides.map(s => ({
+      id: s.id,
       type: s.type,
       content: JSON.parse(s.content)
     }))
