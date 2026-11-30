@@ -30,6 +30,8 @@ const verifyToken = (token: string): { userId: string } | null => {
   }
 };
 
+const normalizeAnswerText = (value: string) => value.toLowerCase().trim().replace(/\s+/g, " ");
+
 // Middleware to verify JWT from Authorization header
 const authenticateToken = (req: express.Request, res: express.Response, next: express.NextFunction) => {
   const authHeader = req.headers.authorization;
@@ -169,13 +171,104 @@ const rooms = new Map<string, {
   privacyMode: boolean;
   slides: any[];
   students: Map<string, { 
-    ws: WebSocket; 
+    ws: WebSocket | null; 
+    connected: boolean;
     name: string; 
     avatarSeed: string;
     responses: Record<number, any>;
     score: number;
   }>;
+  liveActivity: null | {
+    id: string;
+    type: 'poll' | 'wordcloud' | 'free-response' | 'whiteboard';
+    question: string;
+    options?: string[];
+    responses: Record<string, string>;
+  };
 }>();
+
+const getConnectedStudentsCount = (room: { students: Map<string, { connected: boolean }> }) =>
+  Array.from(room.students.values()).filter((student) => student.connected).length;
+
+const buildLiveActivityPayload = (activity: null | {
+  id: string;
+  type: 'poll' | 'wordcloud' | 'free-response' | 'whiteboard';
+  question: string;
+  options?: string[];
+  responses: Record<string, string>;
+}) => {
+  if (!activity) return null;
+
+  if (activity.type === 'poll') {
+    const options = activity.options || [];
+    const counts = options.map((option) => ({
+      option,
+      count: Object.values(activity.responses).filter((value) => value === option).length
+    }));
+    return {
+      id: activity.id,
+      type: activity.type,
+      question: activity.question,
+      options,
+      counts,
+      totalResponses: Object.keys(activity.responses).length
+    };
+  }
+
+  if (activity.type === 'free-response') {
+    const normalized = Object.values(activity.responses)
+      .map((value) => String(value || '').trim())
+      .filter(Boolean);
+    const countsMap: Record<string, number> = {};
+    for (const entry of normalized) countsMap[entry] = (countsMap[entry] || 0) + 1;
+    const responses = Object.entries(countsMap)
+      .map(([value, count]) => ({ value, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 40);
+
+    return {
+      id: activity.id,
+      type: activity.type,
+      question: activity.question,
+      responses,
+      totalResponses: Object.keys(activity.responses).length
+    };
+  }
+
+  if (activity.type === 'whiteboard') {
+    const drawings = Object.values(activity.responses)
+      .map((value) => String(value || '').trim())
+      .filter((value) => value.startsWith('data:image/'))
+      .slice(-24)
+      .map((value, idx) => ({ id: `drawing-${idx}`, value }));
+
+    return {
+      id: activity.id,
+      type: activity.type,
+      question: activity.question,
+      drawings,
+      totalResponses: Object.keys(activity.responses).length
+    };
+  }
+
+  const words = Object.values(activity.responses)
+    .map((value) => String(value || '').trim().toLowerCase())
+    .filter(Boolean);
+  const countsMap: Record<string, number> = {};
+  for (const word of words) countsMap[word] = (countsMap[word] || 0) + 1;
+  const wordsCloud = Object.entries(countsMap)
+    .map(([word, count]) => ({ word, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 40);
+
+  return {
+    id: activity.id,
+    type: activity.type,
+    question: activity.question,
+    words: wordsCloud,
+    totalResponses: Object.keys(activity.responses).length
+  };
+};
 
 // Map presentationId to active PIN to allow reconnection
 const presentationToPin = new Map<string, string>();
@@ -363,7 +456,7 @@ const ensureTeacher = async (id: string, name: string = "Учител") => {
   if (!user) {
     console.log("Auto-creating user record for sync:", id);
     const hashedPassword = await bcrypt.hash(nanoid(32), 12);
-    db.prepare("INSERT INTO users (id, email, password, name) VALUES (?, ?, ?, ?)").run(
+    db.prepare("INSERT OR IGNORE INTO users (id, email, password, name) VALUES (?, ?, ?, ?)").run(
       id, 
       `${id}@internal.system`, 
       hashedPassword, 
@@ -615,16 +708,19 @@ wss.on("connection", (ws) => {
           ws.send(JSON.stringify({ 
             type: "ROOM_CREATED", 
             pin,
-            students: Array.from(room.students.entries()).map(([id, s]) => ({ 
-              id, 
-              name: s.name,
-              avatarSeed: s.avatarSeed
-            })),
+            students: Array.from(room.students.entries())
+              .filter(([, student]) => student.connected)
+              .map(([id, student]) => ({ 
+                id,
+                name: student.name,
+                avatarSeed: student.avatarSeed
+              })),
             currentSlide: currentSlide ? {
               ...currentSlide,
               content: JSON.parse(currentSlide.content)
             } : null,
-            currentSlideIndex: room.currentSlideIndex
+            currentSlideIndex: room.currentSlideIndex,
+            liveActivity: buildLiveActivityPayload(room.liveActivity)
           }));
           break;
         }
@@ -632,15 +728,29 @@ wss.on("connection", (ws) => {
         case "JOIN_ROOM": {
           const room = rooms.get(message.pin);
           if (room) {
-            studentId = nanoid(5);
-            const avatarSeed = Math.random().toString(36).substring(7);
-            room.students.set(studentId, { ws, name: message.name, avatarSeed, responses: {}, score: 0 });
+            const normalizedName = String(message.name || '').trim();
+            const reconnectEntry = normalizedName
+              ? Array.from(room.students.entries()).find(([, student]) => !student.connected && student.name === normalizedName)
+              : null;
+
+            if (reconnectEntry) {
+              studentId = reconnectEntry[0];
+              const existing = reconnectEntry[1];
+              existing.ws = ws;
+              existing.connected = true;
+            } else {
+              studentId = nanoid(5);
+              const avatarSeed = Math.random().toString(36).substring(7);
+              room.students.set(studentId, { ws, connected: true, name: message.name, avatarSeed, responses: {}, score: 0 });
+            }
+
+            const currentStudent = room.students.get(studentId)!;
             currentRoomPin = message.pin;
-            
+
             ws.send(JSON.stringify({ 
               type: "JOIN_SUCCESS", 
               studentId,
-              avatarSeed,
+              avatarSeed: currentStudent.avatarSeed,
               presentation: {
                 id: room.presentationId,
                 globalBackgroundImage: db.prepare("SELECT globalBackgroundImage FROM presentations WHERE id = ?").get(room.presentationId)?.globalBackgroundImage
@@ -652,9 +762,9 @@ wss.on("connection", (ws) => {
               room.host.send(JSON.stringify({ 
                 type: "STUDENT_JOINED", 
                 id: studentId, 
-                name: message.name,
-                avatarSeed,
-                count: room.students.size 
+                name: currentStudent.name,
+                avatarSeed: currentStudent.avatarSeed,
+                count: getConnectedStudentsCount(room)
               }));
             }
 
@@ -667,6 +777,18 @@ wss.on("connection", (ws) => {
                 ? { ...currentSlide, content: JSON.parse(currentSlide.content) }
                 : null
             }));
+
+            if (room.liveActivity && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({
+                type: "LIVE_ACTIVITY_START",
+                activity: {
+                  id: room.liveActivity.id,
+                  type: room.liveActivity.type,
+                  question: room.liveActivity.question,
+                  options: room.liveActivity.options || []
+                }
+              }));
+            }
           } else {
             ws.send(JSON.stringify({ type: "ERROR", message: "Invalid PIN" }));
           }
@@ -731,7 +853,7 @@ wss.on("connection", (ws) => {
                 room.host.send(JSON.stringify(finalUpdate));
               }
               room.students.forEach(s => {
-                if (s.ws.readyState === WebSocket.OPEN) {
+                if (s.ws?.readyState === WebSocket.OPEN) {
                   s.ws.send(JSON.stringify({ ...finalUpdate, yourScore: s.score }));
                 }
               });
@@ -748,7 +870,7 @@ wss.on("connection", (ws) => {
               room.host.send(JSON.stringify(update));
             }
             room.students.forEach(s => {
-              if (s.ws.readyState === WebSocket.OPEN) {
+              if (s.ws?.readyState === WebSocket.OPEN) {
                 s.ws.send(JSON.stringify(update));
               }
             });
@@ -765,7 +887,7 @@ wss.on("connection", (ws) => {
               .sort((a, b) => b.score - a.score);
             
             room.students.forEach(s => {
-              if (s.ws.readyState === WebSocket.OPEN) {
+              if (s.ws?.readyState === WebSocket.OPEN) {
                 s.ws.send(JSON.stringify({ 
                   type: "SHOW_LEADERBOARD", 
                   show: message.show,
@@ -774,6 +896,128 @@ wss.on("connection", (ws) => {
                 }));
               }
             });
+          }
+          break;
+        }
+
+        case "HOST_START_ACTIVITY": {
+          if (!currentRoomPin) break;
+          const room = rooms.get(currentRoomPin);
+          if (!room || room.host !== ws) break;
+
+          const allowedActivityTypes = new Set(['poll', 'wordcloud', 'free-response', 'whiteboard']);
+          const activityType = allowedActivityTypes.has(message.activityType) ? message.activityType : 'wordcloud';
+          const question = String(message.question || '').trim();
+          if (!question) {
+            ws.send(JSON.stringify({ type: 'ERROR', message: 'Въведете въпрос за live активността.' }));
+            break;
+          }
+
+          const options = activityType === 'poll'
+            ? (Array.isArray(message.options) ? message.options : [])
+                .map((value: any) => String(value || '').trim())
+                .filter(Boolean)
+                .slice(0, 8)
+            : undefined;
+
+          if (activityType === 'poll' && (!options || options.length < 2)) {
+            ws.send(JSON.stringify({ type: 'ERROR', message: 'Анкетата изисква поне 2 опции.' }));
+            break;
+          }
+
+          room.liveActivity = {
+            id: nanoid(8),
+            type: activityType,
+            question,
+            options,
+            responses: {}
+          };
+
+          const hostUpdate = buildLiveActivityPayload(room.liveActivity);
+          if (room.host.readyState === WebSocket.OPEN) {
+            room.host.send(JSON.stringify({ type: 'LIVE_ACTIVITY_UPDATE', activity: hostUpdate }));
+          }
+          room.students.forEach((student) => {
+            if (student.ws?.readyState === WebSocket.OPEN) {
+              student.ws.send(JSON.stringify({
+                type: 'LIVE_ACTIVITY_START',
+                activity: {
+                  id: room.liveActivity?.id,
+                  type: room.liveActivity?.type,
+                  question: room.liveActivity?.question,
+                  options: room.liveActivity?.options || []
+                }
+              }));
+            }
+          });
+          break;
+        }
+
+        case "HOST_END_ACTIVITY": {
+          if (!currentRoomPin) break;
+          const room = rooms.get(currentRoomPin);
+          if (!room || room.host !== ws) break;
+          room.liveActivity = null;
+
+          if (room.host.readyState === WebSocket.OPEN) {
+            room.host.send(JSON.stringify({ type: 'LIVE_ACTIVITY_END' }));
+          }
+          room.students.forEach((student) => {
+            if (student.ws?.readyState === WebSocket.OPEN) {
+              student.ws.send(JSON.stringify({ type: 'LIVE_ACTIVITY_END' }));
+            }
+          });
+          break;
+        }
+
+        case "HOST_RESET_ACTIVITY_RESPONSES": {
+          if (!currentRoomPin) break;
+          const room = rooms.get(currentRoomPin);
+          if (!room || room.host !== ws || !room.liveActivity) break;
+
+          room.liveActivity.responses = {};
+          const hostUpdate = buildLiveActivityPayload(room.liveActivity);
+          if (room.host.readyState === WebSocket.OPEN) {
+            room.host.send(JSON.stringify({ type: 'LIVE_ACTIVITY_UPDATE', activity: hostUpdate }));
+          }
+
+          room.students.forEach((student) => {
+            if (student.ws?.readyState === WebSocket.OPEN) {
+              student.ws.send(JSON.stringify({
+                type: 'LIVE_ACTIVITY_START',
+                activity: {
+                  id: room.liveActivity?.id,
+                  type: room.liveActivity?.type,
+                  question: room.liveActivity?.question,
+                  options: room.liveActivity?.options || []
+                }
+              }));
+            }
+          });
+          break;
+        }
+
+        case "STUDENT_ACTIVITY_RESPONSE": {
+          if (!currentRoomPin) break;
+          const room = rooms.get(currentRoomPin);
+          if (!room || !studentId || !room.liveActivity) break;
+          const student = room.students.get(studentId);
+          if (!student) break;
+
+          if (message.activityId && message.activityId !== room.liveActivity.id) break;
+
+          const normalizedResponse = String(message.response || '').trim();
+          if (!normalizedResponse) break;
+
+          room.liveActivity.responses[studentId] = normalizedResponse;
+
+          if (student.ws?.readyState === WebSocket.OPEN) {
+            student.ws.send(JSON.stringify({ type: 'LIVE_ACTIVITY_ACK' }));
+          }
+
+          const hostUpdate = buildLiveActivityPayload(room.liveActivity);
+          if (room.host.readyState === WebSocket.OPEN) {
+            room.host.send(JSON.stringify({ type: 'LIVE_ACTIVITY_UPDATE', activity: hostUpdate }));
           }
           break;
         }
@@ -790,8 +1034,11 @@ wss.on("connection", (ws) => {
               const currentSlide = room.slides[room.currentSlideIndex];
               if (currentSlide) {
                 const content = JSON.parse(currentSlide.content);
-                const slidePoints = currentSlide.points || 100;
+                const slidePoints = currentSlide.points ?? 1;
                 let isCorrect = false;
+                let isGraded = true;
+                let pointsEarned = 0;
+                let feedbackMessage: string | undefined;
 
                 if (currentSlide.type === 'quiz-single' || currentSlide.type === 'boolean') {
                   const correctIdx = content.options.findIndex((o: any) => o.isCorrect);
@@ -837,22 +1084,61 @@ wss.on("connection", (ws) => {
                       correctCount++;
                     }
                   });
-                  if (pairs.length > 0 && correctCount === pairs.length) {
-                    isCorrect = true;
+                  if (pairs.length > 0) {
+                    const ratio = correctCount / pairs.length;
+                    pointsEarned = Number((slidePoints * ratio).toFixed(2));
+                    isCorrect = correctCount === pairs.length;
+                    feedbackMessage = `Верни връзки: ${correctCount}/${pairs.length}.`;
                   }
+                } else if (currentSlide.type === 'ordering') {
+                  const items = content.orderingItems || [];
+                  const responseOrder = Array.isArray(message.response) ? message.response : [];
+                  if (items.length > 0 && responseOrder.length === items.length) {
+                    isCorrect = items.every((item: any, idx: number) => responseOrder[idx] === item.id);
+                  }
+                } else if (currentSlide.type === 'categorization') {
+                  const items = content.categoryItems || [];
+                  const responseMap = message.response || {};
+                  if (items.length > 0) {
+                    isCorrect = items.every((item: any) => responseMap[item.id] === item.category);
+                  }
+                } else if (currentSlide.type === 'open-question') {
+                  const expectedRaw = String(content.expectedAnswer || '').trim();
+                  const learnerRaw = typeof message.response === 'string' ? message.response : String(message.response || '');
+
+                  if (!expectedRaw) {
+                    isGraded = false;
+                  } else {
+                    const expectedAnswers = expectedRaw
+                      .split(/\r?\n|\|/)
+                      .map((answer: string) => normalizeAnswerText(answer))
+                      .filter(Boolean);
+                    const learnerAnswer = normalizeAnswerText(learnerRaw);
+                    isCorrect = learnerAnswer.length > 0 && expectedAnswers.includes(learnerAnswer);
+                  }
+                } else if (currentSlide.type === 'free-response' || currentSlide.type === 'whiteboard') {
+                  isGraded = false;
                 }
 
-                if (isCorrect) {
-                  student.score += slidePoints;
+                if (isGraded) {
+                  if (currentSlide.type === 'matching') {
+                    if (pointsEarned > 0) {
+                      student.score = Number((student.score + pointsEarned).toFixed(2));
+                    }
+                  } else if (isCorrect) {
+                    pointsEarned = slidePoints;
+                    student.score += slidePoints;
+                  }
                 }
 
                 // Send feedback to student
                 if (ws.readyState === WebSocket.OPEN) {
                   ws.send(JSON.stringify({
                     type: "FEEDBACK",
-                    isCorrect,
-                    pointsEarned: isCorrect ? slidePoints : 0,
-                    totalScore: student.score
+                    isCorrect: isGraded ? isCorrect : null,
+                    pointsEarned: isGraded ? pointsEarned : 0,
+                    totalScore: student.score,
+                    message: isGraded ? feedbackMessage : "Този отговор е без автоматично точкуване."
                   }));
                 }
               }
@@ -889,18 +1175,22 @@ wss.on("connection", (ws) => {
         if (room.host === ws) {
           // Notify students and close room
           room.students.forEach(s => {
-            if (s.ws.readyState === WebSocket.OPEN) {
+            if (s.ws?.readyState === WebSocket.OPEN) {
               s.ws.send(JSON.stringify({ type: "ROOM_CLOSED" }));
             }
           });
           rooms.delete(currentRoomPin);
         } else if (studentId) {
-          room.students.delete(studentId);
+          const student = room.students.get(studentId);
+          if (student) {
+            student.connected = false;
+            student.ws = null;
+          }
           if (room.host.readyState === WebSocket.OPEN) {
             room.host.send(JSON.stringify({ 
               type: "STUDENT_LEFT", 
               id: studentId,
-              count: room.students.size 
+              count: getConnectedStudentsCount(room) 
             }));
           }
         }
@@ -915,6 +1205,7 @@ app.get("/api/sessions/:pin/report", (req, res) => {
 
   const presentation = db.prepare("SELECT * FROM presentations WHERE id = ?").get(room.presentationId);
   const slides = db.prepare("SELECT * FROM slides WHERE presentation_id = ? ORDER BY \"order\" ASC").all(room.presentationId);
+  const ephemeralOnlySlides = new Set(["whiteboard"]);
 
   const reportData = {
     presentationTitle: presentation.title,
@@ -922,7 +1213,14 @@ app.get("/api/sessions/:pin/report", (req, res) => {
     students: Array.from(room.students.values()).map(s => ({
       name: s.name,
       score: s.score,
-      responses: s.responses
+      responses: Object.fromEntries(
+        Object.entries(s.responses).filter(([slideIndex]) => {
+          const idx = Number(slideIndex);
+          const slide = slides[idx];
+          if (!slide) return true;
+          return !ephemeralOnlySlides.has(slide.type);
+        })
+      )
     })),
     slides: slides.map(s => ({
       type: s.type,
