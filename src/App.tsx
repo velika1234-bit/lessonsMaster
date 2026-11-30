@@ -5495,7 +5495,9 @@ const StudentView = () => {
                       </div>
                       <div>
                         <h3 className="text-2xl font-black text-green-600">Вярно!</h3>
-                        <p className="text-gray-500 font-bold">+{feedback.pointsEarned} точки</p>
+                        <p className="text-gray-500 font-bold">
+                          {feedback.pointsEarned > 0 ? `+${feedback.pointsEarned} точки` : 'Точките за този въпрос вече са отчетени.'}
+                        </p>
                       </div>
                     </>
                   ) : (
@@ -5505,7 +5507,9 @@ const StudentView = () => {
                       </div>
                       <div>
                         <h3 className="text-2xl font-black text-red-600">Грешно</h3>
-                        <p className="text-gray-500 font-bold">Опитай пак следващия път!</p>
+                        {feedback.message && <p className="text-gray-500 font-bold">{feedback.message}</p>}
+                        {feedback.pointsEarned > 0 && <p className="font-bold text-emerald-700">Добавени: +{feedback.pointsEarned} точки</p>}
+                        <p className="text-gray-500 font-bold">Можеш да използваш подсказката и да опиташ отново.</p>
                       </div>
                     </>
                   )}
