@@ -144,6 +144,12 @@ const RISK_THRESHOLDS = {
   lowScore: 3,
 } as const;
 
+const formatReportDate = (value: any) => {
+  if (!value) return '...';
+  const date = typeof value?.toDate === 'function' ? value.toDate() : new Date(value);
+  return Number.isNaN(date.getTime()) ? '...' : date.toLocaleString('bg-BG');
+};
+
 const getRiskSignals = (metrics: { activityRate: number; accuracyRate: number; score: number }) => {
   const signals: string[] = [];
   if (metrics.activityRate < RISK_THRESHOLDS.lowActivityRate) signals.push('ниска активност');
@@ -607,7 +613,7 @@ const ReportDetail = ({ user }: { user: User }) => {
       <Card className="mb-8">
         <h1 className="text-3xl font-black mb-2">{report.presentationTitle}</h1>
         <p className="text-gray-500">
-          Проведена на {report.createdAt?.toDate ? report.createdAt.toDate().toLocaleString('bg-BG') : '...'}
+          Проведена на {formatReportDate(report.createdAt)}
         </p>
       </Card>
 
@@ -2666,12 +2672,20 @@ const HostView = ({ user }: { user: User }) => {
           setShowLeaderboard(true);
           setCurrentSlide(null);
           setIsFinished(true);
-          // Auto-save report to database when finished via API
+          // Build the archived report from the authoritative session snapshot so it includes responses.
           const presentation = latestPresentationRef.current;
-          if (presentation) {
+          const sessionPin = latestPinRef.current;
+          if (presentation && sessionPin) {
             void (async () => {
               try {
                 setIsSavingReport(true);
+                const reportResponse = await apiFetch(`/api/sessions/${encodeURIComponent(sessionPin)}/report`);
+                if (!reportResponse.ok) {
+                  const errorBody = await reportResponse.text();
+                  throw new Error(`Session report fetch failed (${reportResponse.status}): ${errorBody}`);
+                }
+                const reportData = await reportResponse.json();
+
                 const saveResponse = await apiFetch('/api/reports', {
                   method: 'POST',
                   headers: {
@@ -2679,13 +2693,9 @@ const HostView = ({ user }: { user: User }) => {
                   },
                   body: JSON.stringify({
                     presentationId: presentation.id,
-                    presentationTitle: presentation.title,
+                    presentationTitle: reportData.presentationTitle || presentation.title,
                     privacyMode: latestPrivacyModeRef.current,
-                    data: {
-                      students: msg.leaderboard,
-                      slides: presentation.slides,
-                      date: new Date().toLocaleDateString("bg-BG")
-                    }
+                    data: reportData
                   })
                 });
 
@@ -2702,6 +2712,8 @@ const HostView = ({ user }: { user: User }) => {
                 setIsSavingReport(false);
               }
             })();
+          } else {
+            console.error("Auto-save report failed: active session or presentation is unavailable.");
           }
           break;
       }
