@@ -715,6 +715,23 @@ const ReportDetail = ({ user }: { user: User }) => {
         </div>
       </Card>
 
+      {(report.data?.manualGrades || []).length > 0 && (
+        <Card className="mb-8">
+          <h2 className="text-xl font-bold mb-6">Оценки от учителя</h2>
+          <div className="space-y-3">
+            {report.data.manualGrades.map((grade: any, idx: number) => (
+              <div key={`${grade.slideId}-${grade.studentId}-${idx}`} className="flex items-center justify-between gap-4 rounded-xl bg-emerald-50 p-4">
+                <div>
+                  <div className="font-bold text-gray-800">{grade.slideTitle}</div>
+                  <div className="text-sm text-gray-600">{grade.studentName} · Верен отговор</div>
+                </div>
+                <div className="font-bold text-emerald-700">+{grade.points} т.</div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
       <Card>
         <h2 className="text-xl font-bold mb-6">Детайл по въпроси</h2>
         <div className="space-y-3">
@@ -2482,6 +2499,40 @@ const HostView = ({ user }: { user: User }) => {
   const latestPresentationRef = useRef<Presentation | null>(null);
   const latestPrivacyModeRef = useRef(false);
   const latestPinRef = useRef<string | null>(null);
+  const latestManualAwardsRef = useRef(manualAwardByResponseKey);
+  const latestManualBonusRef = useRef(manualBonusByStudent);
+  latestManualAwardsRef.current = manualAwardByResponseKey;
+  latestManualBonusRef.current = manualBonusByStudent;
+
+  const applyManualGradesToReport = (reportData: any) => {
+    const students = Array.isArray(reportData?.students) ? reportData.students : [];
+    const slides = Array.isArray(reportData?.slides) ? reportData.slides : [];
+    const manualGrades = Object.entries(latestManualAwardsRef.current).flatMap(([key, points]) => {
+      const separator = key.lastIndexOf(':');
+      if (separator < 0) return [];
+      const slideId = key.slice(0, separator);
+      const studentId = key.slice(separator + 1);
+      const student = students.find((entry: any) => String(entry.id) === studentId);
+      const slide = slides.find((entry: any) => String(entry.id) === slideId);
+      if (!student || !slide) return [];
+      return [{
+        studentId,
+        studentName: student.name,
+        slideId,
+        slideTitle: slide.content?.title || 'Без заглавие',
+        slideType: slide.type,
+        points: Number(points) || 0,
+      }];
+    });
+    return {
+      ...reportData,
+      students: students.map((student: any) => ({
+        ...student,
+        score: Number(((Number(student.score) || 0) + (latestManualBonusRef.current[String(student.id)] || 0)).toFixed(2)),
+      })),
+      manualGrades,
+    };
+  };
 
   useEffect(() => {
     latestPresentationRef.current = presentationData;
@@ -2684,7 +2735,7 @@ const HostView = ({ user }: { user: User }) => {
                   const errorBody = await reportResponse.text();
                   throw new Error(`Session report fetch failed (${reportResponse.status}): ${errorBody}`);
                 }
-                const reportData = await reportResponse.json();
+                const reportData = applyManualGradesToReport(await reportResponse.json());
 
                 const saveResponse = await apiFetch('/api/reports', {
                   method: 'POST',
@@ -2750,7 +2801,7 @@ const HostView = ({ user }: { user: User }) => {
     try {
       setIsSavingReport(true);
       const res = await apiFetch(`/api/sessions/${pin}/report`);
-      const data = await res.json();
+      const data = applyManualGradesToReport(await res.json());
       
       const saveResponse = await apiFetch('/api/reports', {
         method: 'POST',
@@ -2788,7 +2839,7 @@ const HostView = ({ user }: { user: User }) => {
       if (!res.ok) {
         throw new Error(`Report fetch failed (${res.status})`);
       }
-      const data = await res.json();
+      const data = applyManualGradesToReport(await res.json());
 
       const [{ jsPDF }, autoTableModule] = await Promise.all([
         import('jspdf'),
@@ -4310,6 +4361,28 @@ const StudentView = () => {
 
   const [labelPositions, setLabelPositions] = useState<Record<string, { x: number, y: number }>>({});
   const [selectedLabelId, setSelectedLabelId] = useState<string | null>(null);
+  const placeLabelNearTarget = (labelId: string, centerX: number, centerY: number, labelWidth = 112, labelHeight = 48) => {
+    const container = document.getElementById('student-label-container');
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    const rawX = Math.max(0, Math.min(100, ((centerX - rect.left) / rect.width) * 100));
+    const rawY = Math.max(0, Math.min(100, ((centerY - rect.top) / rect.height) * 100));
+    const zones = currentSlide?.content.labels || [];
+    const nearest = zones.map((zone: any) => {
+      const zoneX = rect.left + (zone.x / 100) * rect.width;
+      const zoneY = rect.top + (zone.y / 100) * rect.height;
+      const dx = centerX - zoneX;
+      const dy = centerY - zoneY;
+      const withinExpandedZone =
+        Math.abs(dx) <= 50 + labelWidth / 2 + 20 &&
+        Math.abs(dy) <= 20 + labelHeight / 2 + 20;
+      return { zone, dx, dy, withinExpandedZone, distance: Math.hypot(dx, dy) };
+    }).sort((a: any, b: any) => a.distance - b.distance)[0];
+    const x = nearest?.withinExpandedZone ? nearest.zone.x : Math.round(rawX / 2) * 2;
+    const y = nearest?.withinExpandedZone ? nearest.zone.y : Math.round(rawY / 2) * 2;
+    setLabelPositions((prev) => ({ ...prev, [labelId]: { x, y } }));
+    setSelectedLabelId(null);
+  };
   const [shuffledRightItems, setShuffledRightItems] = useState<any[]>([]);
 
   const saveWhiteboardSnapshot = (canvas: HTMLCanvasElement) => {
@@ -5199,24 +5272,10 @@ const StudentView = () => {
 
             <div 
               id="student-label-container"
-              className={`relative flex-1 bg-gray-100 rounded-3xl overflow-hidden border-2 min-h-[400px] touch-manipulation ${selectedLabelId ? 'border-indigo-500 cursor-crosshair' : 'border-gray-200'}`}
+              className={`relative w-full aspect-video bg-gray-100 rounded-3xl overflow-hidden border-2 touch-manipulation ${selectedLabelId ? 'border-indigo-500 cursor-crosshair' : 'border-gray-200'}`}
               onClick={(event) => {
                 if (submitted || !selectedLabelId) return;
-                const rect = event.currentTarget.getBoundingClientRect();
-                const rawX = Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100));
-                const rawY = Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100));
-                const snap = (value: number, step = 2) => Math.round(value / step) * step;
-                const zones = currentSlide.content.labels || [];
-                const nearestZone = zones.reduce((best: any, zone: any) => {
-                  const dist = Math.hypot(rawX - zone.x, rawY - zone.y);
-                  if (!best || dist < best.dist) return { zone, dist };
-                  return best;
-                }, null);
-                const shouldMagnet = nearestZone && nearestZone.dist <= 14;
-                const x = shouldMagnet ? nearestZone.zone.x : snap(rawX);
-                const y = shouldMagnet ? nearestZone.zone.y : snap(rawY);
-                setLabelPositions(prev => ({ ...prev, [selectedLabelId]: { x, y } }));
-                setSelectedLabelId(null);
+                placeLabelNearTarget(selectedLabelId, event.clientX, event.clientY);
               }}
             >
               {currentSlide.content.imageUrl && (
@@ -5254,26 +5313,15 @@ const StudentView = () => {
                       dragMomentum={false}
                       onTap={() => setSelectedLabelId(label.id)}
                       onClick={(event) => event.stopPropagation()}
-                      onDragEnd={(_, info) => {
-                        const container = document.getElementById('student-label-container');
-                        if (container) {
-                          const rect = container.getBoundingClientRect();
-                          const rawX = Math.max(0, Math.min(100, ((info.point.x - rect.left) / rect.width) * 100));
-                          const rawY = Math.max(0, Math.min(100, ((info.point.y - rect.top) / rect.height) * 100));
-                          const snap = (value: number, step = 2) => Math.round(value / step) * step;
-                          const zones = currentSlide.content.labels || [];
-                          const nearestZone = zones.reduce((best: any, zone: any) => {
-                            const dist = Math.hypot(rawX - zone.x, rawY - zone.y);
-                            if (!best || dist < best.dist) return { zone, dist };
-                            return best;
-                          }, null);
-
-                          const shouldMagnet = nearestZone && nearestZone.dist <= 14;
-                          const x = shouldMagnet ? nearestZone.zone.x : snap(rawX);
-                          const y = shouldMagnet ? nearestZone.zone.y : snap(rawY);
-                          setLabelPositions(prev => ({ ...prev, [label.id]: { x, y } }));
-                          setSelectedLabelId(null);
-                        }
+                      onDragEnd={(event) => {
+                        const draggedRect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+                        placeLabelNearTarget(
+                          label.id,
+                          draggedRect.left + draggedRect.width / 2,
+                          draggedRect.top + draggedRect.height / 2,
+                          draggedRect.width,
+                          draggedRect.height
+                        );
                       }}
                       whileDrag={{ scale: 1.05 }}
                       className={`absolute cursor-grab active:cursor-grabbing touch-none select-none bg-white px-4 py-3 rounded-xl shadow-xl border-2 font-bold text-indigo-700 z-10 min-h-12 min-w-[112px] text-center ${selectedLabelId === label.id ? 'border-amber-400 ring-4 ring-amber-200' : 'border-indigo-500'}`}

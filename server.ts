@@ -1267,7 +1267,8 @@ app.get("/api/sessions/:pin/report", authenticateToken, (req, res) => {
   const reportData = {
     presentationTitle: presentation.title,
     date: new Date().toLocaleDateString("bg-BG"),
-    students: Array.from(room.students.values()).map((s, idx) => ({
+    students: Array.from(room.students.entries()).map(([studentId, s], idx) => ({
+      id: studentId,
       name: room.privacyMode ? `Ученик ${idx + 1}` : s.name,
       score: s.score,
       responses: Object.fromEntries(
