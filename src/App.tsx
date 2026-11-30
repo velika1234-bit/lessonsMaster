@@ -1101,49 +1101,50 @@ const Dashboard = ({ user, onLogout }: { user: User, onLogout: () => void }) => 
   };
 
   return (
-    <div className="max-w-5xl mx-auto p-8">
-      <div className="flex justify-between items-center mb-12">
-        <div className="flex items-center gap-6">
+    <div className="mx-auto max-w-5xl p-4 sm:p-8">
+      <div className="mb-8 flex flex-col gap-4 sm:mb-12 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-4 sm:gap-6">
           <div className="w-16 h-16 bg-indigo-500 rounded-3xl flex items-center justify-center text-white shadow-2xl shadow-indigo-200">
             <Monitor className="w-8 h-8" />
           </div>
           <div>
-            <h1 className="text-4xl font-black text-gray-900 tracking-tight">Здравейте, {user.name}!</h1>
+            <h1 className="truncate text-2xl font-black text-gray-900 tracking-tight sm:text-4xl">Здравейте, {user.name}!</h1>
             <div className="flex items-center gap-2 text-emerald-500 font-bold text-[10px] uppercase tracking-widest mt-1">
               <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
               Облачна синхронизация: Активна
             </div>
           </div>
         </div>
-        <div className="flex gap-3">
-          <Button variant="secondary" onClick={() => navigate('/library')}>
-            <BookOpen className="w-4 h-4" /> Библиотека
+        <div className="flex justify-end gap-2 sm:gap-3">
+          <Button variant="secondary" className="h-10 w-10 !px-0 !py-0 sm:h-auto sm:w-auto sm:!px-4 sm:!py-2" title="Библиотека с уроци" aria-label="Библиотека с уроци" onClick={() => navigate('/library')}>
+            <BookOpen className="w-4 h-4" /><span className="hidden sm:inline">Библиотека</span>
           </Button>
-          <Button variant="secondary" onClick={() => navigate('/reports')}>
-            <FileText className="w-4 h-4" /> Доклади
+          <Button variant="secondary" className="h-10 w-10 !px-0 !py-0 sm:h-auto sm:w-auto sm:!px-4 sm:!py-2" title="Доклади" aria-label="Доклади" onClick={() => navigate('/reports')}>
+            <FileText className="w-4 h-4" /><span className="hidden sm:inline">Доклади</span>
           </Button>
-          <Button variant="ghost" onClick={handleLogout} className="text-red-500 hover:bg-red-50">
-            <LogOut className="w-4 h-4" /> Изход
+          <Button variant="ghost" className="h-10 w-10 !px-0 !py-0 text-red-500 hover:bg-red-50 sm:h-auto sm:w-auto sm:!px-4 sm:!py-2" title="Изход" aria-label="Изход" onClick={handleLogout}>
+            <LogOut className="w-4 h-4" /><span className="hidden sm:inline">Изход</span>
           </Button>
         </div>
       </div>
 
-        <div className="flex justify-between items-center mb-8 bg-white/60 backdrop-blur-xl p-6 rounded-[2rem] border border-white shadow-xl shadow-slate-200/50">
-          <div className="flex gap-4">
-            <Button onClick={createNew} className="h-12 px-8">
-              <Plus className="w-5 h-5" /> Нов Урок
+        <div className="mb-8 flex flex-col gap-4 rounded-[2rem] border border-white bg-white/60 p-4 shadow-xl shadow-slate-200/50 backdrop-blur-xl md:flex-row md:items-center md:justify-between sm:p-6">
+          <div className="hidden gap-3 md:flex lg:gap-4">
+            <Button onClick={createNew} className="h-12 px-5">
+              <Plus className="w-5 h-5" /> Нов урок
             </Button>
-            <Button onClick={() => setShowAiModal(true)} variant="secondary" className="h-12 px-6 border-indigo-200 text-indigo-600">
+            <Button onClick={() => setShowAiModal(true)} variant="secondary" className="h-12 px-5 border-indigo-200 text-indigo-600">
               <Zap className="w-5 h-5" /> Създай с AI
             </Button>
-            <label className="cursor-pointer">
-              <div className="h-12 px-6 rounded-xl font-semibold transition-all flex items-center justify-center gap-2 bg-white text-gray-600 border border-gray-100 hover:bg-indigo-50 hover:text-indigo-600 active:scale-95 shadow-sm">
-                <Download className="w-4 h-4" /> Качи урок
+            <label className="cursor-pointer" title="Импортирай урок">
+              <div className="flex h-12 items-center justify-center gap-2 rounded-xl border border-gray-100 bg-white px-5 font-semibold text-gray-600 shadow-sm transition-all hover:bg-indigo-50 hover:text-indigo-600 active:scale-95">
+                <Download className="w-4 h-4" /> Импортирай урок
               </div>
               <input type="file" className="hidden" accept=".json" onChange={uploadPresentation} />
             </label>
           </div>
-          <div className="flex items-center gap-6">
+          <p className="md:hidden text-sm text-gray-500">Редактирането е удобно на таблет и компютър.</p>
+          <div className="flex items-center justify-end gap-6">
             <div className="flex flex-col items-end">
               <div className="text-[10px] font-black text-indigo-300 uppercase tracking-[0.2em]">
                 {presentations.length} ПРЕЗЕНТАЦИИ
@@ -1694,40 +1695,41 @@ const Editor = ({ user }: { user: User }) => {
   const activeSlide = presentation.slides[activeSlideIndex];
 
   return (
-    <div className="h-screen flex flex-col bg-gray-50">
+    <>
+    <div className="hidden h-screen flex-col bg-gray-50 md:flex">
       {/* Header */}
-      <header className="bg-white border-bottom border-gray-200 px-6 py-4 flex justify-between items-center">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" onClick={() => navigate('/')}>
-            <ChevronLeft className="w-5 h-5" /> Назад
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 bg-white px-3 py-3 sm:px-5 lg:px-6">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+          <Button variant="ghost" className="h-10 w-10 !px-0 !py-0 lg:h-auto lg:w-auto lg:!px-4 lg:!py-2" title="Към таблото" aria-label="Към таблото" onClick={() => navigate('/')}>
+            <ChevronLeft className="w-5 h-5" /><span className="hidden lg:inline">Назад</span>
           </Button>
           <div className="flex flex-col">
             <input
-              className="text-xl font-bold bg-transparent border-none focus:ring-0 w-64"
+              className="w-36 border-none bg-transparent text-base font-bold focus:ring-0 sm:w-48 sm:text-lg lg:w-64 lg:text-xl"
               value={presentation.title || ''}
               onChange={e => setPresentation({ ...presentation, title: e.target.value })}
             />
             {presentation.copied_from_author && <span className="px-1 text-[10px] text-gray-500">Копие от {presentation.copied_from_author}</span>}
           </div>
         </div>
-        <div className="flex gap-3 items-center">
+        <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
           <div className="text-xs font-medium mr-4 flex items-center gap-2">
             {saveStatus === 'saving' && (
               <>
                 <Loader2 className="w-3 h-3 animate-spin text-indigo-600" />
-                <span className="text-gray-400">Запазване...</span>
+                <span className="hidden text-gray-400 lg:inline">Запазване...</span>
               </>
             )}
             {saveStatus === 'saved' && (
               <>
                 <div className="w-2 h-2 rounded-full bg-green-500" />
-                <span className="text-gray-400">Всички промени са запазени</span>
+                <span className="hidden text-gray-400 lg:inline">Запазени</span>
               </>
             )}
             {saveStatus === 'error' && (
               <>
                 <div className="w-2 h-2 rounded-full bg-red-500" />
-                <span className="text-red-500">Грешка при запазване</span>
+                <span className="hidden text-red-500 lg:inline">Грешка при запазване</span>
               </>
             )}
           </div>
@@ -1736,19 +1738,23 @@ const Editor = ({ user }: { user: User }) => {
             size="sm" 
             onClick={save}
             disabled={saveStatus === 'saving'}
-            className="flex items-center gap-2"
+            className="h-10 w-10 !px-0 !py-0 lg:h-auto lg:w-auto lg:!px-4 lg:!py-2"
+            title="Запази"
+            aria-label="Запази"
           >
             <Save className="w-4 h-4" />
-            Запази
+            <span className="hidden lg:inline">Запази</span>
           </Button>
-          <Button variant="secondary" onClick={() => {
+          <Button variant="secondary" className="h-10 w-10 !px-0 !py-0 lg:h-auto lg:w-auto lg:!px-4 lg:!py-2" title="AI Асистент" aria-label="AI Асистент" onClick={() => {
             setAiPrompt('');
             setAiSourceText('');
             setShowAiModal(true);
           }}>
-            <Zap className="w-4 h-4" /> AI Асистент
+            <Zap className="w-4 h-4" /><span className="hidden lg:inline">AI Асистент</span>
           </Button>
-          <Button variant="primary" onClick={() => navigate(`/host/${id}`)}>Пусни</Button>
+          <Button variant="primary" className="h-10 w-10 !px-0 !py-0 lg:h-auto lg:w-auto lg:!px-4 lg:!py-2" title="Пусни урока" aria-label="Пусни урока" onClick={() => navigate(`/host/${id}`)}>
+            <Play className="w-4 h-4" /><span className="hidden lg:inline">Пусни</span>
+          </Button>
         </div>
       </header>
 
@@ -2065,7 +2071,7 @@ const Editor = ({ user }: { user: User }) => {
         </div>
 
         {/* Main Editor Area */}
-        <main className="flex-1 p-12 overflow-y-auto relative bg-slate-100/50">
+        <main className="relative flex-1 overflow-y-auto bg-slate-100/50 p-4 lg:p-12">
           {presentation.globalBackgroundImage && (
             <div 
               className="absolute inset-0 opacity-10 pointer-events-none"
@@ -2758,6 +2764,17 @@ const Editor = ({ user }: { user: User }) => {
         </main>
       </div>
     </div>
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-5 md:hidden">
+      <div className="w-full max-w-sm rounded-3xl border border-gray-100 bg-white p-6 text-center shadow-xl">
+        <Monitor className="mx-auto mb-4 h-10 w-10 text-indigo-600" />
+        <h1 className="text-xl font-black text-gray-900">Редактиране на урок</h1>
+        <p className="mt-2 text-sm leading-relaxed text-gray-600">Редакторът е предназначен за таблет и компютър. На телефона можеш да разглеждаш библиотеката и да провеждаш урок.</p>
+        <Button className="mt-6 w-full" onClick={() => navigate('/')}>
+          <ChevronLeft className="h-4 w-4" /> Към таблото
+        </Button>
+      </div>
+    </div>
+    </>
   );
 };
 
@@ -3461,24 +3478,21 @@ const HostView = ({ user }: { user: User }) => {
                   ))}
                 </div>
               </div>
-              <div className="flex flex-col justify-center gap-6">
+              <div className="flex flex-col justify-center gap-3 sm:gap-4">
                 <div className="bg-indigo-50 p-8 rounded-3xl border border-indigo-100">
                   <h4 className="text-indigo-600 font-bold mb-2">Общо ученици</h4>
                   <div className="text-5xl font-black">{students.length}</div>
                 </div>
-                <Button className="h-16 text-xl" onClick={downloadReport} disabled={isDownloadingReport}>
-                  <Download className="w-6 h-6" /> {isDownloadingReport ? 'Генериране...' : 'Изтегли PDF Отчет'}
+                <Button className="h-12 text-base sm:h-14 sm:text-lg" onClick={downloadReport} disabled={isDownloadingReport} title="Изтегли PDF отчет" aria-label="Изтегли PDF отчет">
+                  <Download className="h-5 w-5" /> <span className="sm:hidden">PDF</span><span className="hidden sm:inline">{isDownloadingReport ? 'Генериране…' : 'Изтегли PDF отчет'}</span>
                 </Button>
-                <Button variant="secondary" className="h-16 text-xl" onClick={finishSession} disabled={isSavingReport}>
-                  {isSavingReport ? 'Запазване...' : isReportSaved ? 'Към Доклади' : 'Запази в Доклади'}
+                <Button variant="secondary" className="h-12 text-base sm:h-14 sm:text-lg" onClick={finishSession} disabled={isSavingReport} title={isReportSaved ? 'Към докладите' : 'Запази в доклади'} aria-label={isReportSaved ? 'Към докладите' : 'Запази в доклади'}>
+                  <Save className="h-5 w-5" /> <span className="sm:hidden">{isSavingReport ? '…' : isReportSaved ? 'Доклади' : 'Запази'}</span><span className="hidden sm:inline">{isSavingReport ? 'Запазване…' : isReportSaved ? 'Към докладите' : 'Запази в докладите'}</span>
                 </Button>
-                <Button variant="secondary" className="h-16 text-xl" onClick={finishSession} disabled={isSavingReport}>
-                  {isSavingReport ? 'Запазване...' : 'Запази в Доклади'}
+                <Button variant="ghost" className="h-12 text-base sm:h-14 sm:text-lg" onClick={() => navigate('/')} title="Към таблото" aria-label="Към таблото">
+                  <Layout className="h-5 w-5" /> <span className="sm:hidden">Табло</span><span className="hidden sm:inline">Към таблото</span>
                 </Button>
-                <Button variant="ghost" className="h-16 text-xl" onClick={() => navigate('/')}>
-                  Към Таблото
-                </Button>
-                <p className="text-xs text-gray-400">За да се появи в Архив на сесиите, натиснете „Запази в Доклади“.</p>
+                {!isReportSaved && <p className="text-xs text-gray-400">Запази отчета, за да го добавиш в архива на сесиите.</p>}
               </div>
             </div>
           </motion.div>
@@ -3487,9 +3501,9 @@ const HostView = ({ user }: { user: User }) => {
     }
 
     return (
-      <div className="h-screen bg-indigo-600 text-white flex flex-col p-12">
+      <div className="min-h-screen bg-indigo-600 text-white flex flex-col p-4 sm:p-8 lg:p-12">
         <div className="flex-1 flex flex-col items-center justify-center">
-          <div className="flex flex-col md:flex-row items-center gap-12 mb-8">
+          <div className="mb-8 flex flex-col items-center gap-6 md:flex-row md:gap-12">
             <div className="text-center">
               <p className="text-2xl opacity-80 mb-4">Присъединете се на:</p>
               <h1 className="text-8xl font-black tracking-widest mb-4">{pin || '......'}</h1>
@@ -3591,7 +3605,7 @@ const HostView = ({ user }: { user: User }) => {
             <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500' : 'bg-red-500 animate-pulse'}`} />
             <div className="bg-indigo-600 text-white px-3 sm:px-4 py-1 rounded-full text-sm font-bold">PIN: {pin}</div>
           </div>
-          <h2 className="min-w-0 max-w-[28vw] truncate text-base sm:text-lg xl:text-xl font-bold text-gray-900" title={currentSlide.content.title}>{currentSlide.content.title}</h2>
+          <h2 className="min-w-0 max-w-[32vw] truncate text-base font-bold text-gray-900 sm:max-w-[40vw] sm:text-lg xl:max-w-[28vw] xl:text-xl" title={currentSlide.content.title}>{currentSlide.content.title}</h2>
         </div>
         <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 xl:gap-4">
           <Button variant="secondary" className="h-10 w-10 !px-0 !py-0 xl:w-auto xl:!px-4 xl:!py-2" title="Класация" aria-label="Покажи класацията" onClick={() => {
@@ -4357,14 +4371,14 @@ const StudentJoin = () => {
   };
 
   return (
-    <div className="h-screen bg-indigo-600 flex items-center justify-center p-6">
-      <Card className="w-full max-w-md p-8">
-        <h1 className="text-3xl font-black text-center text-indigo-600 mb-8 uppercase tracking-tighter">Join Class</h1>
+    <div className="flex min-h-screen items-center justify-center bg-indigo-600 p-4 sm:p-6">
+      <Card className="w-full max-w-md p-5 sm:p-8">
+        <h1 className="mb-6 text-center text-2xl font-black uppercase tracking-tight text-indigo-600 sm:mb-8 sm:text-3xl">Включи се в урока</h1>
         
         <div className="space-y-6">
           {step === 'pin' ? (
             <div>
-              <label className="block text-xs font-bold text-gray-400 uppercase mb-2">Game PIN</label>
+              <label className="mb-2 block text-xs font-bold uppercase text-gray-500">Код на урока</label>
               <input 
                 className="w-full h-16 text-center text-4xl font-black tracking-widest border-2 border-gray-200 rounded-xl focus:border-indigo-500 focus:ring-0"
                 maxLength={6}
@@ -4559,6 +4573,15 @@ const StudentView = () => {
     ws.current.send(JSON.stringify({ type: 'SUBMIT_RESPONSE', response }));
     setAttemptNumber((count) => count + 1);
     setSubmitted(true);
+  };
+
+  const moveOrderingItem = (index: number, offset: number) => {
+    const nextIndex = index + offset;
+    if (submitted || nextIndex < 0 || nextIndex >= orderingResponse.length) return;
+    const next = [...orderingResponse];
+    [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+    setOrderingResponse(next);
+    setDraggedOrderingIndex(null);
   };
 
   const retryQuestion = () => {
@@ -4830,7 +4853,7 @@ const StudentView = () => {
             </div>
           )}
 
-          <Button className="w-full h-16 text-xl" onClick={() => navigate('/join')}>Към началната страница</Button>
+          <Button className="w-full min-h-14 text-base sm:h-16 sm:text-xl" title="Към началния екран" aria-label="Към началния екран" onClick={() => navigate('/join')}><ChevronLeft className="h-5 w-5" /><span className="sm:hidden">Начало</span><span className="hidden sm:inline">Към началния екран</span></Button>
         </motion.div>
       </div>
     );
@@ -4856,38 +4879,38 @@ const StudentView = () => {
   }
 
   return (
-    <div className="h-screen bg-gray-50 flex flex-col">
+    <div className="flex min-h-screen h-[100dvh] flex-col bg-gray-50">
       {presentationData?.globalBackgroundImage && (
         <div 
           className="fixed inset-0 opacity-10 pointer-events-none"
           style={{ backgroundImage: `url(${presentationData.globalBackgroundImage})`, backgroundSize: 'cover' }}
         />
       )}
-      <header className="bg-white border-b border-gray-200 p-4 flex justify-between items-center relative z-10">
-        <div className="flex items-center gap-3">
-          <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500' : 'bg-red-500 animate-pulse'}`} />
-          <img src={getAvatarUrl(localStorage.getItem('avatarSeed') || searchParams.get('name') || 'user')} className="w-8 h-8" alt="avatar" />
-          <span className="font-bold text-indigo-600">{searchParams.get('name')}</span>
-          {timeLeft !== null && (
-            <div className={`text-lg font-black ${timeLeft < 10 ? 'text-red-500' : 'text-indigo-600'}`}>
-              {timeLeft}s
-            </div>
-          )}
+      <header className="relative z-10 flex items-center justify-between gap-2 border-b border-gray-200 bg-white px-3 py-2 sm:p-4">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <div className={`h-2 w-2 shrink-0 rounded-full ${isConnected ? 'bg-green-500' : 'bg-red-500 animate-pulse'}`} role="status" aria-label={isConnected ? 'Свързан' : 'Възстановява връзката'} />
+          <img src={getAvatarUrl(localStorage.getItem('avatarSeed') || searchParams.get('name') || 'user')} className="h-8 w-8 shrink-0" alt="" />
+          <span className="max-w-[34vw] truncate text-sm font-bold text-indigo-600 sm:max-w-none sm:text-base">{searchParams.get('name')}</span>
+          {timeLeft !== null && <div className={`shrink-0 text-base font-black sm:text-lg ${timeLeft < 10 ? 'text-red-500' : 'text-indigo-600'}`}>{timeLeft}s</div>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {currentSlide && (
             <div
-              className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${['quiz-single', 'quiz-multi', 'boolean', 'hotspot', 'labeling', 'matching', 'ordering', 'categorization'].includes(currentSlide.type) || (currentSlide.type === 'open-question' && String(currentSlide.content.expectedAnswer || '').trim()) ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}
+              className={`flex h-9 w-9 items-center justify-center rounded-full sm:h-auto sm:w-auto sm:px-3 sm:py-1 ${['quiz-single', 'quiz-multi', 'boolean', 'hotspot', 'labeling', 'matching', 'ordering', 'categorization'].includes(currentSlide.type) || (currentSlide.type === 'open-question' && String(currentSlide.content.expectedAnswer || '').trim()) ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}
               aria-live="polite"
+              aria-label={(['quiz-single', 'quiz-multi', 'boolean', 'hotspot', 'labeling', 'matching', 'ordering', 'categorization'].includes(currentSlide.type) || (currentSlide.type === 'open-question' && String(currentSlide.content.expectedAnswer || '').trim())) ? 'Автоматично точкуване' : 'Проверка от учител'}
+              title={(['quiz-single', 'quiz-multi', 'boolean', 'hotspot', 'labeling', 'matching', 'ordering', 'categorization'].includes(currentSlide.type) || (currentSlide.type === 'open-question' && String(currentSlide.content.expectedAnswer || '').trim())) ? 'Автоматично точкуване' : 'Проверка от учител'}
             >
-              {(['quiz-single', 'quiz-multi', 'boolean', 'hotspot', 'labeling', 'matching', 'ordering', 'categorization'].includes(currentSlide.type) || (currentSlide.type === 'open-question' && String(currentSlide.content.expectedAnswer || '').trim())) ? 'Автоматично точкуване' : 'Проверка от учител'}
+              {(['quiz-single', 'quiz-multi', 'boolean', 'hotspot', 'labeling', 'matching', 'ordering', 'categorization'].includes(currentSlide.type) || (currentSlide.type === 'open-question' && String(currentSlide.content.expectedAnswer || '').trim()))
+                ? <><CheckCircle2 className="h-4 w-4 sm:hidden" /><span className="hidden text-[11px] font-bold uppercase tracking-wider sm:inline">Автоматично точкуване</span></>
+                : <><MessageSquare className="h-4 w-4 sm:hidden" /><span className="hidden text-[11px] font-bold uppercase tracking-wider sm:inline">Проверка от учител</span></>}
             </div>
           )}
-          <div className="bg-gray-100 px-3 py-1 rounded-full text-xs font-bold text-gray-500 uppercase">В сесия</div>
+          <div className="hidden rounded-full bg-gray-100 px-3 py-1 text-xs font-bold uppercase text-gray-500 sm:block">В сесия</div>
         </div>
       </header>
 
-      <main className="flex-1 p-6 flex flex-col overflow-y-auto relative z-10 transition-colors"
+      <main className="relative z-10 flex flex-1 flex-col overflow-y-auto p-3 transition-colors sm:p-6"
         style={{ backgroundColor: currentSlide.content.backgroundColor || '#ffffff' }}
       >
         {currentSlide.content.learningGoal && (
@@ -4964,8 +4987,8 @@ const StudentView = () => {
                     <Button className="px-4 py-2" variant="secondary" disabled={liveActivitySubmitted} onClick={clearLiveWhiteboard}>
                       Изчисти
                     </Button>
-                    <Button className="px-4 py-2" disabled={liveActivitySubmitted} onClick={submitLiveWhiteboard}>
-                      Изпрати рисунка
+                    <Button className="min-h-11 px-3 py-2 sm:px-4" disabled={liveActivitySubmitted} onClick={submitLiveWhiteboard} title="Изпрати рисунката" aria-label="Изпрати рисунката">
+                      <Send className="h-4 w-4" /><span className="sm:hidden">Изпрати</span><span className="hidden sm:inline">Изпрати рисунка</span>
                     </Button>
                   </div>
                   <p className="text-[11px] text-gray-500 font-medium">Съвет: с един пръст рисуваш, с два пръста преместваш страницата.</p>
@@ -5104,7 +5127,7 @@ const StudentView = () => {
                 onClick={() => submitResponse(multiResponses)}
                 disabled={multiResponses.length === 0}
               >
-                Изпрати отговорите
+                <Send className="h-5 w-5" /><span className="sm:hidden">Изпрати</span><span className="hidden sm:inline">Изпрати отговорите</span>
               </Button>
             )}
           </div>
@@ -5146,7 +5169,7 @@ const StudentView = () => {
                 onClick={() => submitResponse(openAnswer)}
                 disabled={!openAnswer.trim()}
               >
-                Изпрати отговора
+                <Send className="h-5 w-5" /><span className="sm:hidden">Изпрати</span><span className="hidden sm:inline">Изпрати отговора</span>
               </Button>
             )}
           </div>
@@ -5378,7 +5401,7 @@ const StudentView = () => {
                   }
                 }}
               >
-                Изпрати рисунката
+                <Send className="h-5 w-5" /><span className="sm:hidden">Изпрати</span><span className="hidden sm:inline">Изпрати рисунката</span>
               </Button>
             )}
           </div>
@@ -5454,7 +5477,7 @@ const StudentView = () => {
                 onClick={() => submitResponse(matchingConnections)}
                 disabled={Object.keys(matchingConnections).length < (currentSlide.content.pairs?.length || 0)}
               >
-                Изпрати отговорите
+                <Send className="h-5 w-5" /><span className="sm:hidden">Изпрати</span><span className="hidden sm:inline">Изпрати отговорите</span>
               </Button>
             )}
           </div>
@@ -5502,14 +5525,24 @@ const StudentView = () => {
                   onDragEnd={() => setDraggedOrderingIndex(null)}
                   className={`bg-white p-4 rounded-xl border flex items-center gap-3 transition ${draggedOrderingIndex === idx ? 'border-indigo-300 shadow-sm' : 'border-gray-100'} ${submitted ? '' : 'cursor-grab active:cursor-grabbing'}`}
                 >
-                  <span className="w-6 text-center font-black text-indigo-400">{idx + 1}</span>
-                  <div className="flex-1 font-semibold text-gray-700">{item.text}</div>
-                  {!submitted && <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Провлечи</span>}
+                  <span className="w-6 shrink-0 text-center font-black text-indigo-400">{idx + 1}</span>
+                  <div className="min-w-0 flex-1 font-semibold text-gray-700">{item.text}</div>
+                  {!submitted && <span className="hidden text-xs font-bold uppercase tracking-wider text-gray-400 sm:inline">Плъзни</span>}
+                  {!submitted && (
+                    <div className="flex shrink-0 gap-1">
+                      <button type="button" className="flex h-10 w-10 items-center justify-center rounded-lg text-indigo-600 hover:bg-indigo-50 disabled:opacity-30" aria-label={`Премести ${item.text} нагоре`} title="Нагоре" disabled={idx === 0} onClick={(event) => { event.stopPropagation(); moveOrderingItem(idx, -1); }}>
+                        <ChevronUp className="h-5 w-5" />
+                      </button>
+                      <button type="button" className="flex h-10 w-10 items-center justify-center rounded-lg text-indigo-600 hover:bg-indigo-50 disabled:opacity-30" aria-label={`Премести ${item.text} надолу`} title="Надолу" disabled={idx === orderingResponse.length - 1} onClick={(event) => { event.stopPropagation(); moveOrderingItem(idx, 1); }}>
+                        <ChevronDown className="h-5 w-5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
             {!submitted && (
-              <Button className="h-16 text-xl" onClick={() => submitResponse(orderingResponse.map(i => i.id))} disabled={orderingResponse.length === 0}>Изпрати подреждането</Button>
+              <Button className="h-16 text-xl" onClick={() => submitResponse(orderingResponse.map(i => i.id))} disabled={orderingResponse.length === 0}><Send className="h-5 w-5" /><span className="sm:hidden">Изпрати</span><span className="hidden sm:inline">Изпрати подреждането</span></Button>
             )}
           </div>
         ) : currentSlide.type === 'categorization' ? (
@@ -5559,7 +5592,7 @@ const StudentView = () => {
               ))}
             </div>
             {!submitted && (
-              <Button className="h-16 text-xl" onClick={() => submitResponse(categorizationResponse)} disabled={Object.keys(categorizationResponse).length < (currentSlide.content.categoryItems?.length || 0)}>Изпрати категоризациите</Button>
+              <Button className="h-16 text-xl" onClick={() => submitResponse(categorizationResponse)} disabled={Object.keys(categorizationResponse).length < (currentSlide.content.categoryItems?.length || 0)}><Send className="h-5 w-5" /><span className="sm:hidden">Изпрати</span><span className="hidden sm:inline">Изпрати категоризациите</span></Button>
             )}
           </div>
 ) : currentSlide.type === 'labeling' ? (
@@ -5671,11 +5704,11 @@ const StudentView = () => {
         )}
 
         {submitted && (
-          <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-6">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm sm:p-6">
             <motion.div 
               initial={{ scale: 0.8, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="bg-white p-8 rounded-[2.5rem] shadow-2xl flex flex-col items-center gap-6 text-center max-w-xs w-full"
+              className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-[2rem] bg-white p-5 text-center shadow-2xl sm:rounded-[2.5rem] sm:p-8"
             >
               {feedback ? (
                 <>
@@ -5719,7 +5752,7 @@ const StudentView = () => {
                       {showHint && <p className="mb-3 text-sm font-medium text-amber-900">{currentSlide?.content?.hint || 'Прегледай внимателно условието и опитай с друга стратегия.'}</p>}
                       {attemptNumber < 2 && (
                         <Button className="w-full" onClick={retryQuestion}>
-                          {showHint ? 'Опитай отново' : 'Виж подсказка и опитай пак'}
+                          <ChevronRight className="h-4 w-4" /><span className="sm:hidden">Опитай пак</span><span className="hidden sm:inline">{showHint ? 'Опитай отново' : 'Виж подсказка и опитай пак'}</span>
                         </Button>
                       )}
                     </div>
