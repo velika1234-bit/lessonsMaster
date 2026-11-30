@@ -1156,7 +1156,7 @@ const Editor = ({ user }: { user: User }) => {
         { type: 'categorization', label: 'Категоризиране', icon: Layout, color: 'bg-lime-500' },
         { type: 'hotspot', label: 'Посочване (Област)', icon: MapPin, color: 'bg-violet-400' },
         { type: 'labeling', label: 'Етикети', icon: Move, color: 'bg-teal-400' },
-        { type: 'open-question', label: 'Кратък отговор', icon: MessageSquare, color: 'bg-fuchsia-400' },
+        { type: 'open-question', label: 'Отворен', icon: MessageSquare, color: 'bg-fuchsia-400' },
       ]
     },
     {
@@ -2428,23 +2428,7 @@ const HostView = ({ user }: { user: User }) => {
   const [isConnected, setIsConnected] = useState(false);
   const [hostPrivacyMode, setHostPrivacyMode] = useState(false);
   const [isSavingReport, setIsSavingReport] = useState(false);
-  const [isDownloadingReport, setIsDownloadingReport] = useState(false);
   const [isReportSaved, setIsReportSaved] = useState(false);
-  const [hostOrderingPreview, setHostOrderingPreview] = useState<{ id: string; text: string }[]>([]);
-  const [riskStatsByStudent, setRiskStatsByStudent] = useState<Record<string, { answered: number; correct: number }>>({});
-  const [studentScores, setStudentScores] = useState<Record<string, number>>({});
-  const [trackableSlidesSeen, setTrackableSlidesSeen] = useState(0);
-  const [liveActivity, setLiveActivity] = useState<LiveActivityHost | null>(null);
-  const [showLiveComposer, setShowLiveComposer] = useState(false);
-  const [liveActivityType, setLiveActivityType] = useState<'poll' | 'wordcloud' | 'free-response' | 'whiteboard'>('poll');
-  const [liveQuestion, setLiveQuestion] = useState('');
-  const [liveOptionsText, setLiveOptionsText] = useState('Да\nНе');
-  const [selectedLiveDrawingId, setSelectedLiveDrawingId] = useState<string | null>(null);
-  const [pinnedLiveDrawingId, setPinnedLiveDrawingId] = useState<string | null>(null);
-  const [manualGradePoints, setManualGradePoints] = useState(1);
-  const [manualAwardByResponseKey, setManualAwardByResponseKey] = useState<Record<string, number>>({});
-  const [manualBonusByStudent, setManualBonusByStudent] = useState<Record<string, number>>({});
-  const [expandedResponse, setExpandedResponse] = useState<{ sid: string; type: 'text' | 'whiteboard'; text?: string; drawingDataUrl?: string; backgroundUrl?: string } | null>(null);
   const timerRef = useRef<any>(null);
   const ws = useRef<WebSocket | null>(null);
   const hostReconnectTimerRef = useRef<number | null>(null);
@@ -2454,7 +2438,6 @@ const HostView = ({ user }: { user: User }) => {
   const latestPresentationRef = useRef<Presentation | null>(null);
   const latestTeacherIdRef = useRef(user.id);
   const latestPrivacyModeRef = useRef(false);
-  const latestPinRef = useRef<string | null>(null);
 
   useEffect(() => {
     latestPresentationRef.current = presentationData;
@@ -2646,16 +2629,6 @@ const HostView = ({ user }: { user: User }) => {
             void (async () => {
               try {
                 setIsSavingReport(true);
-                const activePin = latestPinRef.current;
-                if (!activePin) throw new Error('Missing PIN for auto-save report');
-
-                const sessionReportRes = await fetch(`/api/sessions/${activePin}/report`);
-                if (!sessionReportRes.ok) {
-                  const errorBody = await sessionReportRes.text();
-                  throw new Error(`Session report fetch failed (${sessionReportRes.status}): ${errorBody}`);
-                }
-                const sessionReportData = await sessionReportRes.json();
-
                 const saveResponse = await fetch('/api/reports', {
                   method: 'POST',
                   headers: {
@@ -2665,9 +2638,13 @@ const HostView = ({ user }: { user: User }) => {
                   },
                   body: JSON.stringify({
                     presentationId: presentation.id,
-                    presentationTitle: sessionReportData.presentationTitle || presentation.title,
+                    presentationTitle: presentation.title,
                     privacyMode: latestPrivacyModeRef.current,
-                    data: sessionReportData
+                    data: {
+                      students: msg.leaderboard,
+                      slides: presentation.slides,
+                      date: new Date().toLocaleDateString("bg-BG")
+                    }
                   })
                 });
 
@@ -3116,10 +3093,13 @@ const HostView = ({ user }: { user: User }) => {
                 <Button variant="secondary" className="h-16 text-xl" onClick={finishSession} disabled={isSavingReport}>
                   {isSavingReport ? 'Запазване...' : isReportSaved ? 'Към Доклади' : 'Запази в Доклади'}
                 </Button>
+                <Button variant="secondary" className="h-16 text-xl" onClick={finishSession} disabled={isSavingReport}>
+                  {isSavingReport ? 'Запазване...' : 'Запази в Доклади'}
+                </Button>
                 <Button variant="ghost" className="h-16 text-xl" onClick={() => navigate('/')}>
                   Към Таблото
                 </Button>
-                <p className="text-xs text-gray-400">{isReportSaved ? 'Докладът е запазен в Архив.' : 'За да се появи в Архив на сесиите, натиснете „Запази в Доклади“.'}</p>
+                <p className="text-xs text-gray-400">За да се появи в Архив на сесиите, натиснете „Запази в Доклади“.</p>
               </div>
             </div>
           </motion.div>

@@ -693,8 +693,7 @@ wss.on("connection", (ws) => {
               currentSlideIndex: -1,
               privacyMode: false,
               slides: loadSlidesForPresentation(message.presentationId),
-              students: new Map(),
-              liveActivity: null
+              students: new Map()
             });
           }
           
