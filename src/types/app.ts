@@ -53,6 +53,7 @@ export interface Slide {
     placeholder?: string;
     titleSize?: number;
     titleColor?: string;
+    titleAlign?: 'left' | 'center' | 'right';
     bodySize?: number;
     bodyColor?: string;
     imageScale?: number;
