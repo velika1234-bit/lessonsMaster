@@ -1420,6 +1420,7 @@ const Editor = ({ user }: { user: User }) => {
   const [selectedPresentationId, setSelectedPresentationId] = useState<string | null>(null);
   const [selectedPresentationSlides, setSelectedPresentationSlides] = useState<Slide[]>([]);
   const [showStudentPreview, setShowStudentPreview] = useState(false);
+  const [showSlideSettings, setShowSlideSettings] = useState(false);
   const [showPreflight, setShowPreflight] = useState(false);
   const [previewIndex, setPreviewIndex] = useState(0);
   const [preflightIssues, setPreflightIssues] = useState<Array<{ index: number; message: string }>>([]);
@@ -1821,6 +1822,7 @@ const Editor = ({ user }: { user: User }) => {
           }}>
             <Zap className="w-4 h-4" /><span className="hidden lg:inline">AI Асистент</span>
           </Button>
+          <Button variant="secondary" className="h-10 w-10 !px-0 !py-0 xl:hidden" title="Настройки на слайда" aria-label="Настройки на слайда" onClick={() => setShowSlideSettings(true)}><Settings className="w-4 h-4" /></Button>
           <Button variant="secondary" className="h-10 w-10 !px-0 !py-0 lg:h-auto lg:w-auto lg:!px-4 lg:!py-2" title="Преглед като ученик" aria-label="Преглед като ученик" onClick={() => { setPreviewIndex(activeSlideIndex); setShowStudentPreview(true); }}>
             <Eye className="w-4 h-4" /><span className="hidden lg:inline">Преглед</span>
           </Button>
@@ -2827,6 +2829,22 @@ const Editor = ({ user }: { user: User }) => {
         <button className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-3 py-1.5 text-indigo-100 hover:bg-white/25" onClick={undoDeleteSlide}><Undo2 className="h-4 w-4" />Отмени</button>
       </div>
     )}
+
+    <AnimatePresence>
+      {showSlideSettings && activeSlide && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/40 xl:hidden" role="dialog" aria-modal="true" aria-labelledby="slide-settings-title" onClick={() => setShowSlideSettings(false)}>
+          <motion.aside initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'tween', duration: 0.2 }} className="h-full w-full max-w-sm overflow-y-auto bg-white p-5 shadow-2xl" onClick={event => event.stopPropagation()}>
+            <div className="mb-5 flex items-center justify-between"><div><h2 id="slide-settings-title" className="font-black text-slate-900">Настройки на слайда</h2><p className="mt-1 text-xs text-slate-500">{slideTypeLabels[activeSlide.type] || 'Слайд'} · {activeSlideIndex + 1} от {presentation.slides.length}</p></div><button aria-label="Затвори настройките" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setShowSlideSettings(false)}><X className="h-5 w-5" /></button></div>
+            {activeSlide.points !== undefined && <label className="mb-4 grid gap-1 text-sm font-bold text-slate-700">Точки<input type="number" min="0" className="rounded-lg border border-slate-200 px-3 py-3 text-base" value={activeSlide.points} onChange={e => updateSlide({ points: Number(e.target.value) })} /></label>}
+            <label className="mb-4 grid gap-1 text-sm font-bold text-slate-700">Учебна цел<input className="rounded-lg border border-slate-200 px-3 py-3 text-base font-normal" value={activeSlide.content.learningGoal || ''} placeholder="Какво ще научат?" onChange={e => updateContent({ learningGoal: e.target.value })} /></label>
+            <label className="mb-4 grid gap-1 text-sm font-bold text-slate-700">Критерии за успех<textarea className="min-h-24 rounded-lg border border-slate-200 px-3 py-3 text-base font-normal" value={activeSlide.content.successCriteria || ''} placeholder="Как ще разберат, че са успели?" onChange={e => updateContent({ successCriteria: e.target.value })} /></label>
+            {['quiz-single', 'quiz-multi', 'boolean', 'hotspot', 'labeling', 'matching', 'ordering', 'categorization'].includes(activeSlide.type) && <label className="mb-4 grid gap-1 text-sm font-bold text-slate-700">Подсказка при грешен отговор<textarea className="min-h-24 rounded-lg border border-slate-200 px-3 py-3 text-base font-normal" value={activeSlide.content.hint || ''} placeholder="Кратка насока без готово решение" onChange={e => updateContent({ hint: e.target.value })} /></label>}
+            <label className="mb-2 grid gap-1 text-sm font-bold text-slate-700">Време за отговор (сек.)<input type="number" min="0" max="120" className="rounded-lg border border-slate-200 px-3 py-3 text-base" value={activeSlide.duration || 0} onChange={e => updateSlide({ duration: Number(e.target.value) })} /></label><p className="text-xs text-slate-500">0 означава без ограничение.</p>
+            <Button className="mt-6 w-full" onClick={() => setShowSlideSettings(false)}>Готово</Button>
+          </motion.aside>
+        </div>
+      )}
+    </AnimatePresence>
 
     <AnimatePresence>
       {showPreflight && (
