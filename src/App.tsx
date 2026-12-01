@@ -4234,18 +4234,22 @@ const HostView = ({ user }: { user: User }) => {
             )}
 
             {currentSlide.type === 'categorization' && (
-              <div className="w-full grid md:grid-cols-3 gap-4">
-                {(currentSlide.content.categories || []).map((cat: string) => (
-                  <div key={cat} className="bg-white rounded-2xl border border-gray-100 p-4">
-                    <h4 className="font-black text-indigo-600 mb-3">{cat}</h4>
-                    <div className="space-y-2">
-                      {(currentSlide.content.categoryItems || []).filter((it: any) => it.category === cat).map((it: any) => (
-                        <div key={it.id} className="px-3 py-2 rounded-lg bg-indigo-50 text-indigo-700 font-semibold text-sm">{it.text}</div>
-                      ))}
+              <div className="mx-auto w-full max-w-4xl">
+                <div className="grid gap-4 md:grid-cols-3">
+                  {(currentSlide.content.categories || []).map((cat: string) => (
+                    <div key={cat} className="rounded-2xl border border-gray-100 bg-white p-4">
+                      <h4 className="mb-3 font-black text-indigo-600">{cat}</h4>
+                      <div className="flex min-h-20 items-center justify-center rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 px-3 text-center text-sm text-slate-400">
+                        Отговорите на учениците ще се обработят след изпращане.
+                      </div>
                     </div>
-                  </div>
-                ))}
-                <div className="md:col-span-3 text-center text-gray-400 font-bold uppercase tracking-widest">Учениците категоризират елементите... ({Object.keys(responses).length} отговора)</div>
+                  ))}
+                </div>
+                <div className="mt-5 text-center font-bold uppercase tracking-widest text-gray-400">
+                  {Object.keys(responses).length > 0
+                    ? `Получени отговори: ${Object.keys(responses).length}`
+                    : 'Очакваме вашите отговори'}
+                </div>
               </div>
             )}
 
