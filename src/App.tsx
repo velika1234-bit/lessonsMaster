@@ -1401,7 +1401,11 @@ const Editor = ({ user }: { user: User }) => {
   const [loading, setLoading] = useState(true);
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error'>('saved');
+  const [saveStatus, setSaveStatus] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved');
+  const autoSaveTimerRef = useRef<number | null>(null);
+  const skipInitialAutoSaveRef = useRef(true);
+  const presentationRef = useRef<Presentation | null>(null);
+  presentationRef.current = presentation;
   const [isGenerating, setIsGenerating] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiSourceText, setAiSourceText] = useState('');
@@ -1579,7 +1583,9 @@ const Editor = ({ user }: { user: User }) => {
         });
         if (!res.ok) throw new Error('Failed to fetch');
         const data = await res.json();
+        skipInitialAutoSaveRef.current = true;
         setPresentation(data);
+        setSaveStatus('saved');
       } catch (error) {
         console.error("Error fetching presentation:", error);
       } finally {
@@ -1591,6 +1597,11 @@ const Editor = ({ user }: { user: User }) => {
 
   const save = async () => {
     if (!presentation) return;
+    const saveSnapshot = JSON.stringify(presentation);
+    if (autoSaveTimerRef.current !== null) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
     setSaveStatus('saving');
     try {
       const res = await apiFetch(`/api/presentations/${id}`, {
@@ -1599,10 +1610,10 @@ const Editor = ({ user }: { user: User }) => {
           'Content-Type': 'application/json',
 
         },
-        body: JSON.stringify(presentation)
+        body: saveSnapshot
       });
       if (!res.ok) throw new Error('Save failed');
-      setSaveStatus('saved');
+      setSaveStatus(JSON.stringify(presentationRef.current) === saveSnapshot ? 'saved' : 'pending');
     } catch (error) {
       console.error("Save failed:", error);
       setSaveStatus('error');
@@ -1612,12 +1623,23 @@ const Editor = ({ user }: { user: User }) => {
   // Auto-save effect
   useEffect(() => {
     if (!presentation) return;
-    
-    const timer = setTimeout(() => {
-      save();
-    }, 2000); // Auto-save after 2 seconds of inactivity
+    if (skipInitialAutoSaveRef.current) {
+      skipInitialAutoSaveRef.current = false;
+      return;
+    }
 
-    return () => clearTimeout(timer);
+    setSaveStatus('pending');
+    autoSaveTimerRef.current = window.setTimeout(() => {
+      autoSaveTimerRef.current = null;
+      void save();
+    }, 2000);
+
+    return () => {
+      if (autoSaveTimerRef.current !== null) {
+        window.clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+    };
   }, [presentation]);
 
   const addSlide = (type: SlideType) => {
@@ -1693,6 +1715,22 @@ const Editor = ({ user }: { user: User }) => {
   }
 
   const activeSlide = presentation.slides[activeSlideIndex];
+  const slideTypeLabels: Record<string, string> = {
+    title: 'Заглавен слайд',
+    'text-image': 'Текст и изображение',
+    video: 'Видео',
+    'quiz-single': 'Тест с един отговор',
+    'quiz-multi': 'Тест с няколко отговора',
+    boolean: 'Вярно или грешно',
+    labeling: 'Постави етикетите',
+    hotspot: 'Посочи област',
+    'open-question': 'Въпрос със свободен отговор',
+    'free-response': 'Свободен отговор',
+    whiteboard: 'Бяла дъска',
+    matching: 'Свържи по двойки',
+    ordering: 'Подреди елементите',
+    categorization: 'Разпредели по категории',
+  };
 
   return (
     <>
@@ -1713,25 +1751,14 @@ const Editor = ({ user }: { user: User }) => {
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
-          <div className="text-xs font-medium mr-4 flex items-center gap-2">
-            {saveStatus === 'saving' && (
-              <>
-                <Loader2 className="w-3 h-3 animate-spin text-indigo-600" />
-                <span className="hidden text-gray-400 lg:inline">Запазване...</span>
-              </>
-            )}
-            {saveStatus === 'saved' && (
-              <>
-                <div className="w-2 h-2 rounded-full bg-green-500" />
-                <span className="hidden text-gray-400 lg:inline">Запазени</span>
-              </>
-            )}
-            {saveStatus === 'error' && (
-              <>
-                <div className="w-2 h-2 rounded-full bg-red-500" />
-                <span className="hidden text-red-500 lg:inline">Грешка при запазване</span>
-              </>
-            )}
+          <div
+            role="status"
+            aria-live="polite"
+            title={saveStatus === 'error' ? 'Грешка при запис — натисни „Запази“, за да опиташ пак.' : saveStatus === 'pending' ? 'Промените ще се запазят автоматично.' : saveStatus === 'saving' ? 'Запазване на промените.' : 'Всички промени са запазени.'}
+            className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold sm:text-xs ${saveStatus === 'error' ? 'bg-rose-50 text-rose-700' : saveStatus === 'pending' ? 'bg-amber-50 text-amber-700' : saveStatus === 'saving' ? 'bg-indigo-50 text-indigo-700' : 'bg-emerald-50 text-emerald-700'}`}
+          >
+            {saveStatus === 'saving' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : saveStatus === 'error' ? <XCircle className="h-3.5 w-3.5" /> : saveStatus === 'pending' ? <div className="h-2 w-2 rounded-full bg-amber-500" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+            <span>{saveStatus === 'error' ? 'Грешка при запис' : saveStatus === 'pending' ? 'Незапазени промени' : saveStatus === 'saving' ? 'Запазва се' : 'Запазено'}</span>
           </div>
           <Button 
             variant="secondary" 
@@ -1987,20 +2014,34 @@ const Editor = ({ user }: { user: User }) => {
 
       <div className="flex-1 flex overflow-hidden">
         {/* Sidebar */}
-        <div className="w-72 bg-slate-50 border-r border-slate-200 flex flex-col">
-          <div className="p-6">
-            <Button variant="primary" className="w-full py-4 rounded-2xl shadow-xl shadow-indigo-100" onClick={() => setShowAddModal(true)}>
-              <Plus className="w-5 h-5" /> Добави екран
+        <div className="flex w-72 flex-col border-r border-slate-200 bg-slate-50">
+          <div className="border-b border-slate-200 p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-black text-slate-800">Слайдове</h2>
+              <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">{presentation.slides.length}</span>
+            </div>
+            <Button variant="primary" className="w-full rounded-xl py-3 shadow-md shadow-indigo-100" onClick={() => setShowAddModal(true)}>
+              <Plus className="h-5 w-5" /> Добави слайд
             </Button>
           </div>
           
           <div className="flex-1 overflow-y-auto px-6 pb-6 space-y-4">
             {presentation.slides.map((slide, idx) => (
-              <div key={idx} className="group relative">
+              <div key={slide.id || idx} className="group relative">
                 <motion.div 
                   whileHover={{ scale: 1.02 }}
                   onClick={() => setActiveSlideIndex(idx)}
-                  className={`relative aspect-video rounded-2xl border-2 cursor-pointer overflow-hidden transition-all ${activeSlideIndex === idx ? 'border-indigo-500 ring-4 ring-indigo-50 shadow-lg' : 'border-white bg-white hover:border-indigo-200'}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-current={activeSlideIndex === idx ? 'true' : undefined}
+                  aria-label={`Слайд ${idx + 1}: ${slide.content.title || slideTypeLabels[slide.type] || 'Без заглавие'}`}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      setActiveSlideIndex(idx);
+                    }
+                  }}
+                  className={`relative aspect-video cursor-pointer overflow-hidden rounded-xl border-2 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${activeSlideIndex === idx ? 'border-indigo-500 bg-indigo-50 shadow-md' : 'border-white bg-white hover:border-indigo-200'}`}
                 >
                   <div className="absolute top-2 left-2 z-10 w-6 h-6 bg-white/90 backdrop-blur rounded-lg flex items-center justify-center text-[10px] font-black shadow-sm text-indigo-600">
                     {idx + 1}
@@ -2009,10 +2050,11 @@ const Editor = ({ user }: { user: User }) => {
                     className="w-full h-full flex flex-col p-3"
                     style={{ backgroundColor: slide.content.backgroundColor || '#ffffff' }}
                   >
-                    <div className="text-[8px] font-black text-indigo-200 uppercase mb-1 tracking-wider">{slide.type}</div>
-                    <div className="text-[10px] font-bold text-slate-600 line-clamp-2 leading-tight">
+                    <div className="mb-1 text-[9px] font-bold uppercase tracking-wide text-indigo-500">{slideTypeLabels[slide.type] || 'Слайд'}</div>
+                    <div className="line-clamp-2 text-xs font-bold leading-tight text-slate-800 sm:text-sm">
                       {slide.content.title || 'Без заглавие'}
                     </div>
+                    {Number(slide.points) > 0 && <span className="mt-1 text-[10px] font-semibold text-slate-500">{slide.points} т.</span>}
                     <div className="mt-auto flex justify-end opacity-20 text-indigo-400">
                       {slide.type === 'text-image' && <ImageIcon className="w-4 h-4" />}
                       {slide.type === 'quiz-single' && <CheckSquare className="w-4 h-4" />}
@@ -2022,7 +2064,7 @@ const Editor = ({ user }: { user: User }) => {
                 </motion.div>
                 
                 {/* Reorder Controls */}
-                <div className="absolute -right-2 top-1/2 -translate-y-1/2 flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity z-20">
+                <div className="absolute right-2 top-2 z-20 flex gap-1 opacity-100">
                   <button 
                     disabled={idx === 0}
                     onClick={(e) => {
@@ -2032,7 +2074,9 @@ const Editor = ({ user }: { user: User }) => {
                       setPresentation({ ...presentation, slides: newSlides });
                       setActiveSlideIndex(idx - 1);
                     }}
-                    className="p-1 bg-white rounded-full shadow-md border border-gray-100 text-gray-400 hover:text-indigo-600 disabled:opacity-30"
+                    title={idx === 0 ? 'Първи слайд' : 'Премести слайда нагоре'}
+                    aria-label={idx === 0 ? 'Първи слайд' : `Премести слайд ${idx + 1} нагоре`}
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white/95 text-gray-500 shadow-sm hover:text-indigo-600 disabled:opacity-30"
                   >
                     <ChevronLeft className="w-3 h-3 rotate-90" />
                   </button>
@@ -2045,7 +2089,9 @@ const Editor = ({ user }: { user: User }) => {
                       setPresentation({ ...presentation, slides: newSlides });
                       setActiveSlideIndex(idx + 1);
                     }}
-                    className="p-1 bg-white rounded-full shadow-md border border-gray-100 text-gray-400 hover:text-indigo-600 disabled:opacity-30"
+                    title={idx === presentation.slides.length - 1 ? 'Последен слайд' : 'Премести слайда надолу'}
+                    aria-label={idx === presentation.slides.length - 1 ? 'Последен слайд' : `Премести слайд ${idx + 1} надолу`}
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white/95 text-gray-500 shadow-sm hover:text-indigo-600 disabled:opacity-30"
                   >
                     <ChevronLeft className="w-3 h-3 -rotate-90" />
                   </button>
