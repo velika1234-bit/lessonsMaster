@@ -4237,11 +4237,8 @@ const HostView = ({ user }: { user: User }) => {
               <div className="mx-auto w-full max-w-4xl">
                 <div className="grid gap-4 md:grid-cols-3">
                   {(currentSlide.content.categories || []).map((cat: string) => (
-                    <div key={cat} className="rounded-2xl border border-gray-100 bg-white p-4">
-                      <h4 className="mb-3 font-black text-indigo-600">{cat}</h4>
-                      <div className="flex min-h-20 items-center justify-center rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 px-3 text-center text-sm text-slate-400">
-                        Отговорите на учениците ще се обработят след изпращане.
-                      </div>
+                    <div key={cat} className="flex min-h-24 items-center justify-center rounded-2xl border border-gray-100 bg-white p-4 text-center">
+                      <h4 className="font-black text-indigo-600">{cat}</h4>
                     </div>
                   ))}
                 </div>
