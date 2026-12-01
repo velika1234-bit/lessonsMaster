@@ -1743,6 +1743,8 @@ const Editor = ({ user }: { user: User }) => {
 
   const reviewBeforeLaunch = () => {
     const issues: Array<{ index: number; message: string }> = [];
+    if (!presentation.slides.length) issues.push({ index: 0, message: 'Урокът няма добавени слайдове.' });
+    if (!presentation.title?.trim() && presentation.slides.length) issues.push({ index: 0, message: 'Липсва заглавие на урока.' });
     presentation.slides.forEach((slide, index) => {
       if (!slide.content.title?.trim()) issues.push({ index, message: 'Липсва заглавие.' });
       if (['quiz-single', 'boolean'].includes(slide.type) && !slide.content.options?.some(option => option.isCorrect)) {
@@ -2802,7 +2804,7 @@ const Editor = ({ user }: { user: User }) => {
             <label className="mb-4 grid gap-1 text-xs font-bold text-slate-700">Учебна цел<input className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal" value={activeSlide.content.learningGoal || ''} placeholder="Какво ще научат?" onChange={e => updateContent({ learningGoal: e.target.value })} /></label>
             <label className="mb-4 grid gap-1 text-xs font-bold text-slate-700">Критерии за успех<textarea className="min-h-20 rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal" value={activeSlide.content.successCriteria || ''} placeholder="Как ще разберат, че са успели?" onChange={e => updateContent({ successCriteria: e.target.value })} /></label>
             {['quiz-single', 'quiz-multi', 'boolean', 'hotspot', 'labeling', 'matching', 'ordering', 'categorization'].includes(activeSlide.type) && <label className="mb-4 grid gap-1 text-xs font-bold text-slate-700">Подсказка при грешен отговор<textarea className="min-h-20 rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal" value={activeSlide.content.hint || ''} placeholder="Кратка насока без готово решение" onChange={e => updateContent({ hint: e.target.value })} /></label>}
-            <label className="mb-2 grid gap-1 text-xs font-bold text-slate-700">Време за отговор (сек.)<input type="number" min="0" className="rounded-lg border border-slate-200 px-3 py-2 text-sm" value={activeSlide.duration || 0} onChange={e => updateSlide({ duration: Number(e.target.value) })} /></label>
+            <label className="mb-2 grid gap-1 text-xs font-bold text-slate-700">Време за отговор (сек.)<input type="number" min="0" max="120" className="rounded-lg border border-slate-200 px-3 py-2 text-sm" value={activeSlide.duration || 0} onChange={e => updateSlide({ duration: Number(e.target.value) })} /></label>
             <p className="text-[11px] text-slate-500">0 означава без ограничение.</p>
           </aside>
         )}
