@@ -1698,6 +1698,16 @@ const Editor = ({ user }: { user: User }) => {
     setPresentation({ ...presentation, slides: newSlides });
   };
 
+  const duplicateActiveSlide = () => {
+    if (!presentation || !presentation.slides[activeSlideIndex]) return;
+    const source = presentation.slides[activeSlideIndex];
+    const copy: Slide = { ...source, id: nanoid(), content: JSON.parse(JSON.stringify(source.content)) };
+    const slides = [...presentation.slides];
+    slides.splice(activeSlideIndex + 1, 0, copy);
+    setPresentation({ ...presentation, slides });
+    setActiveSlideIndex(activeSlideIndex + 1);
+  };
+
   const updateContent = (updates: any) => {
     if (!presentation) return;
     const slide = presentation.slides[activeSlideIndex];
@@ -2219,16 +2229,21 @@ const Editor = ({ user }: { user: User }) => {
                         </div>
                       </div>
                     </div>
-                    <input 
-                      className="font-bold w-full border-none focus:ring-0 p-0 leading-tight bg-transparent"
-                      style={{ 
+                    <textarea
+                      rows={2}
+                      className="w-full resize-y border-none bg-transparent p-0 font-bold leading-tight focus:ring-0 whitespace-pre-line"
+                      style={{
                         fontSize: `${activeSlide.content.titleSize || 40}px`,
-                        color: activeSlide.content.titleColor || '#000000'
+                        color: activeSlide.content.titleColor || '#000000',
+                        textAlign: activeSlide.content.titleAlign || 'left'
                       }}
-                      placeholder="Заглавие на слайда"
+                      placeholder="Заглавие на слайда (Enter за нов ред)"
                       value={activeSlide.content.title || ''}
                       onChange={e => updateContent({ title: e.target.value })}
                     />
+                    <div className="mt-2 flex gap-1">
+                      {(['left', 'center', 'right'] as const).map(align => <button key={align} type="button" className={`rounded px-2 py-1 text-xs ${(activeSlide.content.titleAlign || 'left') === align ? 'bg-indigo-100 text-indigo-700' : 'text-gray-500 hover:bg-gray-100'}`} onClick={() => updateContent({ titleAlign: align })}>{align === 'left' ? 'Ляво' : align === 'center' ? 'Център' : 'Дясно'}</button>)}
+                    </div>
                   </div>
 
                 </div>
@@ -2779,6 +2794,7 @@ const Editor = ({ user }: { user: User }) => {
 
               </Card>
               <div className="mt-8 flex justify-end">
+                <Button variant="secondary" onClick={duplicateActiveSlide} title="Дублирай слайд"><Copy className="h-4 w-4" />Дублирай слайд</Button>
                 <Button variant="danger" onClick={() => {
                   const slide = presentation.slides[activeSlideIndex];
                   if (!slide) return;
@@ -2865,7 +2881,7 @@ const Editor = ({ user }: { user: User }) => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="student-preview-title">
           <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-slate-100 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-3"><div><h2 id="student-preview-title" className="font-black text-slate-900">Преглед като ученик</h2><p className="text-xs text-slate-500">Слайд {previewIndex + 1} от {presentation.slides.length} · без изпращане на отговор</p></div><button aria-label="Затвори прегледа" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setShowStudentPreview(false)}><X className="h-5 w-5" /></button></div>
-            <div className="overflow-y-auto p-5 sm:p-8"><div className="mx-auto max-w-2xl rounded-2xl bg-white p-5 shadow-sm sm:p-8" style={{ backgroundColor: previewSlide.content.backgroundColor || '#ffffff' }}><h3 className="mb-5 text-center font-black leading-tight text-slate-900" style={{ color: previewSlide.content.titleColor || undefined, fontSize: `clamp(1.5rem, 4vw, ${Math.min(previewSlide.content.titleSize || 40, 56)}px)` }}>{previewSlide.content.title || 'Без заглавие'}</h3>{previewSlide.content.body && <p className="mb-5 whitespace-pre-wrap text-base leading-relaxed text-slate-700">{previewSlide.content.body}</p>}{previewSlide.content.imageUrl && <img src={previewSlide.content.imageUrl} alt="" className="mb-5 max-h-80 w-full rounded-xl object-contain" />}{previewSlide.type === 'video' && previewSlide.content.videoUrl && <div className="mb-5 aspect-video overflow-hidden rounded-xl bg-slate-900"><iframe title="Преглед на видео" src={getYouTubeEmbedUrl(previewSlide.content.videoUrl)} className="h-full w-full" allowFullScreen /></div>}{['quiz-single', 'quiz-multi', 'boolean'].includes(previewSlide.type) && <div className="grid gap-3">{(previewSlide.content.options || []).map((option, i) => <div key={i} className="rounded-xl border border-slate-200 px-4 py-3 text-slate-700">{option.text || `Отговор ${i + 1}`}</div>)}</div>}{previewSlide.type === 'labeling' && <div className="mt-4 flex flex-wrap gap-2">{(previewSlide.content.labels || []).map(label => <span key={label.id} className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-800">{label.text}</span>)}</div>}{previewSlide.type === 'matching' && <div className="grid gap-2">{(previewSlide.content.pairs || []).map(pair => <div key={pair.id} className="grid grid-cols-2 gap-2"><div className="rounded-lg border p-3">{pair.left}</div><div className="rounded-lg border p-3 text-slate-400">Свържи с…</div></div>)}</div>}{previewSlide.type === 'ordering' && <div className="grid gap-2">{(previewSlide.content.orderingItems || []).map((item, i) => <div key={item.id} className="rounded-lg border p-3 text-slate-700">{i + 1}. {item.text}</div>)}</div>}{previewSlide.type === 'categorization' && <div className="grid gap-3 sm:grid-cols-2">{(previewSlide.content.categories || []).map(category => <div key={category} className="rounded-xl border border-slate-200 p-3"><p className="mb-2 font-bold">{category}</p>{(previewSlide.content.categoryItems || []).filter(item => item.category === category).map(item => <div key={item.id} className="mb-1 rounded-lg bg-slate-50 p-2 text-sm">{item.text}</div>)}</div>)}</div>}{['open-question', 'free-response'].includes(previewSlide.type) && <div className="min-h-24 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-400">{previewSlide.content.placeholder || 'Напиши своя отговор…'}</div>}{previewSlide.type === 'whiteboard' && <div className="flex min-h-40 items-center justify-center rounded-xl border-2 border-dashed border-slate-300 text-slate-500">Поле за рисуване</div>}{previewSlide.content.hint && <p className="mt-5 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Подсказка: {previewSlide.content.hint}</p>}</div></div>
+            <div className="overflow-y-auto p-5 sm:p-8"><div className="mx-auto max-w-2xl rounded-2xl bg-white p-5 shadow-sm sm:p-8" style={{ backgroundColor: previewSlide.content.backgroundColor || '#ffffff' }}><h3 className="mb-5 whitespace-pre-line font-black leading-tight text-slate-900" style={{ color: previewSlide.content.titleColor || undefined, fontSize: `clamp(1.5rem, 4vw, ${Math.min(previewSlide.content.titleSize || 40, 56)}px)` }}>{previewSlide.content.title || 'Без заглавие'}</h3>{previewSlide.content.body && <p className="mb-5 whitespace-pre-wrap text-base leading-relaxed text-slate-700">{previewSlide.content.body}</p>}{previewSlide.content.imageUrl && <img src={previewSlide.content.imageUrl} alt="" className="mb-5 max-h-80 w-full rounded-xl object-contain" />}{previewSlide.type === 'video' && previewSlide.content.videoUrl && <div className="mb-5 aspect-video overflow-hidden rounded-xl bg-slate-900"><iframe title="Преглед на видео" src={getYouTubeEmbedUrl(previewSlide.content.videoUrl)} className="h-full w-full" allowFullScreen /></div>}{['quiz-single', 'quiz-multi', 'boolean'].includes(previewSlide.type) && <div className="grid gap-3">{(previewSlide.content.options || []).map((option, i) => <div key={i} className="rounded-xl border border-slate-200 px-4 py-3 text-slate-700">{option.text || `Отговор ${i + 1}`}</div>)}</div>}{previewSlide.type === 'labeling' && <div className="mt-4 flex flex-wrap gap-2">{(previewSlide.content.labels || []).map(label => <span key={label.id} className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-800">{label.text}</span>)}</div>}{previewSlide.type === 'matching' && <div className="grid gap-2">{(previewSlide.content.pairs || []).map(pair => <div key={pair.id} className="grid grid-cols-2 gap-2"><div className="rounded-lg border p-3">{pair.left}</div><div className="rounded-lg border p-3 text-slate-400">Свържи с…</div></div>)}</div>}{previewSlide.type === 'ordering' && <div className="grid gap-2">{(previewSlide.content.orderingItems || []).map((item, i) => <div key={item.id} className="rounded-lg border p-3 text-slate-700">{i + 1}. {item.text}</div>)}</div>}{previewSlide.type === 'categorization' && <div className="grid gap-3 sm:grid-cols-2">{(previewSlide.content.categories || []).map(category => <div key={category} className="rounded-xl border border-slate-200 p-3"><p className="mb-2 font-bold">{category}</p>{(previewSlide.content.categoryItems || []).filter(item => item.category === category).map(item => <div key={item.id} className="mb-1 rounded-lg bg-slate-50 p-2 text-sm">{item.text}</div>)}</div>)}</div>}{['open-question', 'free-response'].includes(previewSlide.type) && <div className="min-h-24 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-400">{previewSlide.content.placeholder || 'Напиши своя отговор…'}</div>}{previewSlide.type === 'whiteboard' && <div className="flex min-h-40 items-center justify-center rounded-xl border-2 border-dashed border-slate-300 text-slate-500">Поле за рисуване</div>}{previewSlide.content.hint && <p className="mt-5 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Подсказка: {previewSlide.content.hint}</p>}</div></div>
             <div className="flex items-center justify-between border-t border-slate-200 bg-white p-4"><Button variant="secondary" disabled={previewIndex <= 0} onClick={() => setPreviewIndex(previewIndex - 1)}><ChevronLeft className="h-4 w-4" />Назад</Button><span className="text-xs font-semibold text-slate-500">{previewSlide.points ? `${previewSlide.points} т.` : ''}</span><Button variant="secondary" disabled={previewIndex >= presentation.slides.length - 1} onClick={() => setPreviewIndex(previewIndex + 1)}>Напред<ChevronRight className="h-4 w-4" /></Button></div>
           </motion.div>
         </div>
@@ -3961,41 +3977,19 @@ const HostView = ({ user }: { user: User }) => {
               <Users className="text-indigo-600" /> Топ 5
             </h3>
             <div className="space-y-4">
-              {sortedLeaderboard.map((s, i) => {
-                const riskEntry = atRiskInsights.atRiskList.find((student: any) => student.name === s.name);
-                return (
-                <div key={i} className={`flex items-center justify-between p-4 rounded-2xl ${riskEntry ? 'bg-amber-50 border border-amber-100' : 'bg-gray-50'}`}>
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-6 h-6 rounded-full bg-indigo-600 text-white text-[10px] flex items-center justify-center font-bold">
-                      {i + 1}
-                    </span>
-                    <img src={getAvatarUrl(s.avatarSeed || s.name)} className="w-8 h-8" alt="avatar" />
-                    <div className="min-w-0">
-                      <span className="font-bold block truncate">{s.name}</span>
-                      {riskEntry && <span className="text-[10px] font-bold text-amber-700">⚠ Риск: {riskEntry.signals.join(', ')}</span>}
-                    </div>
+              {sortedLeaderboard.map((s, i) => (
+                <div key={i} className="flex items-center justify-between rounded-2xl bg-gray-50 p-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-[10px] font-bold text-white">{i + 1}</span>
+                    <img src={getAvatarUrl(s.avatarSeed || s.name)} className="h-8 w-8" alt="avatar" />
+                    <span className="block min-w-0 truncate font-bold">{s.name}</span>
                   </div>
                   <span className="font-black text-indigo-600">{s.displayScore}</span>
                 </div>
-                );
-              })}
+              ))}
             </div>
 
-            {atRiskInsights.atRiskCount > 0 && (
-              <div className="mt-8 bg-amber-50 border border-amber-100 rounded-2xl p-4">
-                <h4 className="text-xs font-black text-amber-800 uppercase tracking-widest mb-3">
-                  ⚠ Рискови ученици ({atRiskInsights.atRiskCount})
-                </h4>
-                <div className="space-y-2">
-                  {atRiskInsights.atRiskList.map((student: any) => (
-                    <div key={student.id} className="p-3 rounded-xl bg-white border border-amber-100">
-                      <div className="text-sm font-bold text-gray-900">{student.name}</div>
-                      <div className="text-xs text-amber-700 font-semibold">{student.signals.join(', ')}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+
           </motion.div>
         )}
 
@@ -4010,10 +4004,11 @@ const HostView = ({ user }: { user: User }) => {
             />
           )}
           <h1 
-            className="font-bold mb-8 text-center leading-tight relative z-10"
+            className="font-bold mb-8 leading-tight relative z-10 whitespace-pre-line"
             style={{ 
               fontSize: `${currentSlide.content.titleSize || (currentSlide.type === 'title' ? 72 : 40)}px`,
-              color: currentSlide.content.titleColor || '#000000'
+              color: currentSlide.content.titleColor || '#000000',
+              textAlign: currentSlide.content.titleAlign || 'center'
             }}
           >
             {currentSlide.content.title}
@@ -5151,7 +5146,8 @@ const StudentView = () => {
               className="font-bold text-center mb-8 relative z-20"
               style={{ 
                 fontSize: `${currentSlide.content.titleSize ? currentSlide.content.titleSize / 1.5 : 24}px`,
-                color: currentSlide.content.titleColor || '#000000'
+                color: currentSlide.content.titleColor || '#000000',
+                textAlign: currentSlide.content.titleAlign || 'center'
               }}
             >
               {currentSlide.content.title}
