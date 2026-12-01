@@ -2226,21 +2226,7 @@ const Editor = ({ user }: { user: User }) => {
                       onChange={e => updateContent({ title: e.target.value })}
                     />
                   </div>
-                  {activeSlide.points !== undefined && (
-                    <div className="bg-indigo-50 p-4 rounded-2xl border border-indigo-100 flex flex-col items-center">
-                      <label className="text-[10px] font-bold text-indigo-400 uppercase mb-1">Точки</label>
-                      <input 
-                        type="number"
-                        className="w-16 text-center text-xl font-black text-indigo-600 bg-transparent border-none focus:ring-0"
-                        value={activeSlide.points || 0}
-                        onChange={e => {
-                          const newSlides = [...presentation.slides];
-                          newSlides[activeSlideIndex] = { ...activeSlide, points: parseInt(e.target.value) || 0 };
-                          setPresentation({ ...presentation, slides: newSlides });
-                        }}
-                      />
-                    </div>
-                  )}
+
                 </div>
 
 
@@ -2786,26 +2772,7 @@ const Editor = ({ user }: { user: User }) => {
                   </div>
                 )}
 
-                {/* Timer Settings */}
-                {['quiz-single', 'quiz-multi', 'open-question', 'free-response', 'labeling', 'whiteboard', 'boolean', 'hotspot', 'matching', 'ordering', 'categorization'].includes(activeSlide.type) && (
-                  <div className="mt-12 pt-8 border-t border-gray-100">
-                    <label className="block text-xs font-bold text-gray-400 uppercase mb-4">Настройки на времето</label>
-                    <div className="flex items-center gap-4">
-                      <input 
-                        type="range" 
-                        min="0" 
-                        max="120" 
-                        step="5"
-                        className="flex-1 accent-indigo-600"
-                        value={activeSlide.duration || 0}
-                        onChange={e => updateSlide({ duration: parseInt(e.target.value) })}
-                      />
-                      <span className="w-20 text-center font-bold text-indigo-600">
-                        {activeSlide.duration ? `${activeSlide.duration} сек` : 'Без лимит'}
-                      </span>
-                    </div>
-                  </div>
-                )}
+
               </Card>
               <div className="mt-8 flex justify-end">
                 <Button variant="danger" onClick={() => {
